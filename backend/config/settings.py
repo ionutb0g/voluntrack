@@ -38,6 +38,10 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    "accounts",
+    "activities",
+    "organizations",
+    "gamification",
 ]
 
 MIDDLEWARE = [
@@ -126,7 +130,7 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-URL_PREFIX = os.environ.get('DJANGO_URL_PREFIX', '')
+URL_PREFIX = os.environ.get('DJANGO_URL_PREFIX', 'api/')
 STATIC_URL = f'/{URL_PREFIX}static/'
 
 # Default primary key field type
