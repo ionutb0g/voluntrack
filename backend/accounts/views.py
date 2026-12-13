@@ -33,23 +33,23 @@ def csrf_view(request):
 def register_view(request):
     data = _read_json_object(request)
     if data is None:
-        return JsonResponse({"error": "Corpul cererii trebuie să fie un obiect JSON valid"}, status=400)
+        return JsonResponse({"error": "Request body must be a valid JSON"}, status=400)
 
     username = data.get("username")
     email = data.get("email", "")
     password = data.get("password")
 
     if not isinstance(username, str) or not username.strip():
-        return JsonResponse({"error": "Username este obligatoriu"}, status=400)
+        return JsonResponse({"error": "Username is mandatory!"}, status=400)
     if not isinstance(email, str):
-        return JsonResponse({"error": "Email trebuie să fie text"}, status=400)
+        return JsonResponse({"error": "Email must be text"}, status=400)
     if not isinstance(password, str) or not password:
-        return JsonResponse({"error": "Password este obligatoriu"}, status=400)
+        return JsonResponse({"error": "Password is mandatory!"}, status=400)
 
     username = username.strip()
     email = email.strip()
     if len(username) > User._meta.get_field("username").max_length:
-        return JsonResponse({"error": "Username este prea lung"}, status=400)
+        return JsonResponse({"error": "Username is too long"}, status=400)
     if email:
         try:
             validate_email(email)
@@ -57,14 +57,14 @@ def register_view(request):
             return JsonResponse({"error": "Email invalid", "details": error.messages}, status=400)
 
     if User.objects.filter(username=username).exists():
-        return JsonResponse({"error": "Acest username există deja"}, status=400)
+        return JsonResponse({"error": "Username exists!"}, status=400)
 
     unsaved_user = User(username=username, email=email)
     try:
         validate_password(password, unsaved_user)
     except ValidationError as error:
         return JsonResponse(
-            {"error": "Parola nu respectă cerințele", "details": error.messages},
+            {"error": "Password doesnt meet requirements!", "details": error.messages},
             status=400,
         )
 

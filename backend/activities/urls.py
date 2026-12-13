@@ -48,4 +48,23 @@ urlpatterns = [
         name="challenge-complete",
     ),
     path("<int:activity_id>/feedback/", views.create_feedback_view, name="activity-feedback"),
+    path("my/schedule/", views.my_schedule_view, name="my-schedule"),
+    path("my/history/", views.my_history_view, name="my-history"),
+    path("notifications/", views.my_notifications_view, name="my-notifications"),
+    path(
+        "notifications/<int:notification_id>/read/",
+        views.mark_notification_read_view,
+        name="notification-mark-read",
+    ),
+    path(
+        "<int:activity_id>/announcements/",
+        views.activity_announcements_view,
+        name="activity-announcements",
+    ),
+    path("<int:activity_id>/stats/", views.activity_stats_view, name="activity-stats"),
+    path(
+        "<int:activity_id>/export/csv/",
+        views.export_activity_report_csv_view,
+        name="activity-export-csv",
+    ),
 ]

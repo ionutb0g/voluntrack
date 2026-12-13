@@ -5,7 +5,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_http_methods
+import csv
+from decimal import Decimal, InvalidOperation
+from django.db.models import Sum
+from django.http import HttpResponse
 
+from activities.models import UserNotification
 from gamification.models import PointWallet, VolunteerBadge
 from gamification.services import apply_points, calculate_points_for_minutes
 from organizations.models import Organization, OrganizationMember
@@ -27,7 +32,29 @@ from .models import (
     TimeEntry,
 )
 
-
+def _notify_activity_volunteers(activity: Activity, *, kind: str, title: str, message: str):
+    volunteer_ids = (
+        Application.objects.filter(
+            activity=activity,
+            status__in=[Application.Status.PENDING, Application.Status.APPROVED],
+        )
+        .values_list("volunteer_id", flat=True)
+        .distinct()
+    )
+    notifications = [
+        UserNotification(
+            user_id=vid,
+            organization=activity.organization,
+            activity=activity,
+            kind=kind,
+            title=title,
+            message=message,
+        )
+        for vid in volunteer_ids
+    ]
+    if notifications:
+        UserNotification.objects.bulk_create(notifications)
+        
 def _parse_json_body(request):
     if not request.body:
         return {}
@@ -70,6 +97,8 @@ def _serialize_activity(act: Activity):
         "remaining_spots": max(0, act.capacity - approved_count),
         "status": act.status,
         "created_at": act.created_at.isoformat(),
+        "base_points_per_hour": act.base_points_per_hour,
+        "difficulty_multiplier": str(act.difficulty_multiplier),
     }
 
 
@@ -152,11 +181,29 @@ def activities_collection(request):
 
         if search_q:
             qs = qs.filter(title__icontains=search_q)
-
+        
         items = [_serialize_activity(a) for a in qs]
         if available_only:
             items = [item for item in items if item["remaining_spots"] > 0]
+        try:
+            base_points_per_hour = int(data.get("base_points_per_hour", 6))
+            if base_points_per_hour < 0:
+                raise ValueError()
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {"error": "base_points_per_hour must be an integer >= 0"},
+                status=400,
+            )
 
+        try:
+            difficulty_multiplier = Decimal(str(data.get("difficulty_multiplier", "1.00")))
+            if difficulty_multiplier <= Decimal("0"):
+                raise ValueError()
+        except (InvalidOperation, ValueError):
+            return JsonResponse(
+                {"error": "difficulty_multiplier must be a positive number"},
+                status=400,
+            )
         return JsonResponse({"activities": items})
 
     data = _parse_json_body(request)
@@ -501,7 +548,14 @@ def review_application_view(request, activity_id: int, application_id: int):
             {"error": "status must be 'approved' or 'rejected'"},
             status=400,
         )
-
+    UserNotification.objects.create(
+            user=app.volunteer,
+            organization=locked_activity.organization,
+            activity=locked_activity,
+            kind=UserNotification.Kind.APPLICATION_STATUS,
+            title=f"Application {decision}: {locked_activity.title}",
+            message=f"Your application for '{locked_activity.title}' has been {decision}.",
+        )
     with transaction.atomic():
         locked_activity = Activity.objects.select_for_update().get(pk=activity.pk)
         app = get_object_or_404(Application.objects.select_for_update(), pk=application_id, activity=locked_activity)
@@ -891,3 +945,302 @@ def create_feedback_view(request, activity_id: int):
         },
         status=201,
     )
+# --- Volunteer Schedule & Contribution History (Sprint 2 & Sprint 3) ---
+
+
+@require_auth
+@require_http_methods(["GET"])
+def my_schedule_view(request):
+    apps = (
+        Application.objects.select_related("activity", "organization")
+        .filter(
+            volunteer=request.user,
+            status__in=[Application.Status.PENDING, Application.Status.APPROVED],
+        )
+        .order_by("activity__starts_at")
+    )
+    assignments_by_app = {}
+    for sa in ShiftAssignment.objects.select_related("shift").filter(volunteer=request.user):
+        assignments_by_app.setdefault(sa.application_id, []).append(
+            {
+                "assignment_id": sa.id,
+                "shift_id": sa.shift_id,
+                "shift_title": sa.shift.title,
+                "starts_at": sa.shift.starts_at.isoformat(),
+                "ends_at": sa.shift.ends_at.isoformat(),
+                "task_description": sa.task_description,
+            }
+        )
+
+    schedule = [
+        {
+            "application_id": app.id,
+            "application_status": app.status,
+            "organization_id": app.organization_id,
+            "organization_name": app.organization.name,
+            "activity_id": app.activity_id,
+            "activity_title": app.activity.title,
+            "location_name": app.activity.location_name,
+            "address": app.activity.address,
+            "starts_at": app.activity.starts_at.isoformat(),
+            "ends_at": app.activity.ends_at.isoformat(),
+            "activity_status": app.activity.status,
+            "shifts": assignments_by_app.get(app.id, []),
+        }
+        for app in apps
+    ]
+    return JsonResponse({"schedule": schedule})
+
+
+@require_auth
+@require_http_methods(["GET"])
+def my_history_view(request):
+    entries = (
+        TimeEntry.objects.select_related("activity", "organization")
+        .filter(volunteer=request.user)
+        .order_by("-checked_in_at", "-id")
+    )
+    total_validated_minutes = (
+        entries.filter(status=TimeEntry.Status.VALIDATED).aggregate(
+            total=Sum("validated_minutes")
+        )["total"]
+        or 0
+    )
+    wallets = PointWallet.objects.select_related("organization").filter(volunteer=request.user)
+    badges = VolunteerBadge.objects.select_related("badge", "organization").filter(
+        volunteer=request.user
+    )
+
+    return JsonResponse(
+        {
+            "total_validated_minutes": total_validated_minutes,
+            "total_validated_hours": round(total_validated_minutes / 60, 2),
+            "wallets": [
+                {
+                    "organization_id": w.organization_id,
+                    "organization_name": w.organization.name,
+                    "score_points": w.score_points,
+                    "available_points": w.available_points,
+                }
+                for w in wallets
+            ],
+            "badges": [
+                {
+                    "badge_id": vb.badge_id,
+                    "badge_name": vb.badge.name,
+                    "organization_id": vb.organization_id,
+                    "awarded_at": vb.awarded_at.isoformat(),
+                }
+                for vb in badges
+            ],
+            "time_entries": [
+                {
+                    **_serialize_time_entry(e),
+                    "activity_title": e.activity.title,
+                    "organization_name": e.organization.name,
+                }
+                for e in entries
+            ],
+        }
+    )
+
+
+# --- Announcements & User Notifications (Sprint 2 & Sprint 3) ---
+
+
+@require_auth
+@require_http_methods(["GET", "POST"])
+def activity_announcements_view(request, activity_id: int):
+    activity = get_object_or_404(Activity.objects.select_related("organization"), pk=activity_id)
+
+    if request.method == "GET":
+        is_participant = Application.objects.filter(
+            activity=activity,
+            volunteer=request.user,
+            status__in=[Application.Status.PENDING, Application.Status.APPROVED],
+        ).exists()
+        if not is_participant and not _can_manage_activity(request.user, activity):
+            return JsonResponse({"error": "Forbidden"}, status=403)
+
+        items = ActivityAnnouncement.objects.select_related("author").filter(activity=activity)
+        return JsonResponse(
+            {
+                "announcements": [
+                    {
+                        "id": a.id,
+                        "activity_id": a.activity_id,
+                        "organization_id": a.organization_id,
+                        "author_id": a.author_id,
+                        "author_username": a.author.username if a.author else None,
+                        "title": a.title,
+                        "body": a.body,
+                        "created_at": a.created_at.isoformat(),
+                    }
+                    for a in items
+                ]
+            }
+        )
+
+    if not _can_manage_activity(request.user, activity):
+        return JsonResponse({"error": "Forbidden"}, status=403)
+
+    data = _parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    title = (data.get("title") or "").strip()
+    body = (data.get("body") or "").strip()
+    if not title or not body:
+        return JsonResponse({"error": "title and body are required"}, status=400)
+
+    with transaction.atomic():
+        ann = ActivityAnnouncement.objects.create(
+            activity=activity,
+            organization=activity.organization,
+            author=request.user,
+            title=title,
+            body=body,
+        )
+        _notify_activity_volunteers(
+            activity,
+            kind=UserNotification.Kind.ANNOUNCEMENT,
+            title=f"[{activity.title}] {title}",
+            message=body,
+        )
+
+    return JsonResponse(
+        {
+            "id": ann.id,
+            "activity_id": ann.activity_id,
+            "organization_id": ann.organization_id,
+            "author_id": ann.author_id,
+            "title": ann.title,
+            "body": ann.body,
+            "created_at": ann.created_at.isoformat(),
+        },
+        status=201,
+    )
+
+
+@require_auth
+@require_http_methods(["GET"])
+def my_notifications_view(request):
+    qs = UserNotification.objects.filter(user=request.user)
+    if request.GET.get("unread_only") in ("1", "true", "True"):
+        qs = qs.filter(is_read=False)
+    return JsonResponse(
+        {
+            "notifications": [
+                {
+                    "id": n.id,
+                    "organization_id": n.organization_id,
+                    "activity_id": n.activity_id,
+                    "kind": n.kind,
+                    "title": n.title,
+                    "message": n.message,
+                    "is_read": n.is_read,
+                    "created_at": n.created_at.isoformat(),
+                }
+                for n in qs
+            ]
+        }
+    )
+
+
+@require_auth
+@require_http_methods(["PATCH", "POST"])
+def mark_notification_read_view(request, notification_id: int):
+    notif = get_object_or_404(UserNotification, pk=notification_id, user=request.user)
+    with transaction.atomic():
+        notif.is_read = True
+        notif.save(update_fields=["is_read"])
+    return JsonResponse({"id": notif.id, "is_read": notif.is_read})
+
+
+# --- Monitoring Statistics & CSV Export (Sprint 3) ---
+
+
+@require_auth
+@require_http_methods(["GET"])
+def activity_stats_view(request, activity_id: int):
+    activity = get_object_or_404(Activity.objects.select_related("organization"), pk=activity_id)
+    if not _can_manage_activity(request.user, activity):
+        return JsonResponse({"error": "Forbidden"}, status=403)
+
+    apps = Application.objects.filter(activity=activity)
+    approved_count = apps.filter(status=Application.Status.APPROVED).count()
+    pending_count = apps.filter(status=Application.Status.PENDING).count()
+    rejected_count = apps.filter(status=Application.Status.REJECTED).count()
+
+    entries = TimeEntry.objects.filter(activity=activity)
+    validated_minutes = (
+        entries.filter(status=TimeEntry.Status.VALIDATED).aggregate(
+            total=Sum("validated_minutes")
+        )["total"]
+        or 0
+    )
+
+    occupancy_rate = round((approved_count / activity.capacity) * 100, 2) if activity.capacity else 0.0
+
+    return JsonResponse(
+        {
+            "activity_id": activity.id,
+            "title": activity.title,
+            "capacity": activity.capacity,
+            "approved_volunteers": approved_count,
+            "pending_applications": pending_count,
+            "rejected_applications": rejected_count,
+            "occupancy_percent": occupancy_rate,
+            "total_time_entries": entries.count(),
+            "validated_time_entries": entries.filter(status=TimeEntry.Status.VALIDATED).count(),
+            "total_validated_minutes": validated_minutes,
+            "total_validated_hours": round(validated_minutes / 60, 2),
+        }
+    )
+
+
+@require_auth
+@require_http_methods(["GET"])
+def export_activity_report_csv_view(request, activity_id: int):
+    activity = get_object_or_404(Activity.objects.select_related("organization"), pk=activity_id)
+    if not _can_manage_activity(request.user, activity):
+        return JsonResponse({"error": "Forbidden"}, status=403)
+
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="activity_{activity.id}_report.csv"'
+
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "application_id",
+            "volunteer_id",
+            "username",
+            "email",
+            "application_status",
+            "validated_minutes",
+            "validated_hours",
+        ]
+    )
+
+    apps = Application.objects.select_related("volunteer").filter(activity=activity)
+    for app in apps:
+        mins = (
+            TimeEntry.objects.filter(
+                application=app,
+                status=TimeEntry.Status.VALIDATED,
+            ).aggregate(total=Sum("validated_minutes"))["total"]
+            or 0
+        )
+        writer.writerow(
+            [
+                app.id,
+                app.volunteer_id,
+                app.volunteer.username,
+                app.volunteer.email,
+                app.status,
+                mins,
+                round(mins / 60, 2),
+            ]
+        )
+
+    return response

@@ -3,6 +3,10 @@ from django.db import transaction
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_http_methods
+from django.db.models import Sum
+from django.utils.dateparse import parse_datetime
+from .models import Badge, PointTransaction, PointWallet, VolunteerBadge
+
 
 from organizations.models import Organization
 from organizations.permissions import is_org_organizer, require_auth
@@ -108,4 +112,66 @@ def organization_leaderboard_view(request, org_id: int):
             }
         )
 
+    return JsonResponse({"organization_id": org.id, "leaderboard": leaderboard})
+
+
+@require_auth
+@require_http_methods(["GET"])
+def organization_leaderboard_view(request, org_id: int):
+    org = get_object_or_404(Organization, pk=org_id)
+    from_param = request.GET.get("from")
+    to_param = request.GET.get("to")
+
+    badges_by_volunteer = {}
+    for vb in VolunteerBadge.objects.select_related("badge").filter(organization=org):
+        badges_by_volunteer.setdefault(vb.volunteer_id, []).append(
+            {"id": vb.badge_id, "name": vb.badge.name}
+        )
+
+    if from_param or to_param:
+        tx_qs = PointTransaction.objects.select_related("volunteer").filter(organization=org)
+        if from_param:
+            dt_from = parse_datetime(from_param)
+            if not dt_from:
+                return JsonResponse({"error": "Invalid 'from' ISO datetime"}, status=400)
+            tx_qs = tx_qs.filter(created_at__gte=dt_from)
+        if to_param:
+            dt_to = parse_datetime(to_param)
+            if not dt_to:
+                return JsonResponse({"error": "Invalid 'to' ISO datetime"}, status=400)
+            tx_qs = tx_qs.filter(created_at__lte=dt_to)
+
+        aggregated = (
+            tx_qs.values("volunteer_id", "volunteer__username")
+            .annotate(period_points=Sum("points_delta"))
+            .order_by("-period_points", "volunteer__username")
+        )
+        leaderboard = [
+            {
+                "rank": idx,
+                "volunteer_id": row["volunteer_id"],
+                "username": row["volunteer__username"],
+                "score_points": max(0, row["period_points"] or 0),
+                "badges": badges_by_volunteer.get(row["volunteer_id"], []),
+            }
+            for idx, row in enumerate(aggregated, start=1)
+        ]
+        return JsonResponse({"organization_id": org.id, "leaderboard": leaderboard})
+
+    wallets = (
+        PointWallet.objects.select_related("volunteer")
+        .filter(organization=org)
+        .order_by("-score_points", "volunteer__username")
+    )
+    leaderboard = [
+        {
+            "rank": idx,
+            "volunteer_id": wallet.volunteer_id,
+            "username": wallet.volunteer.username,
+            "score_points": wallet.score_points,
+            "available_points": wallet.available_points,
+            "badges": badges_by_volunteer.get(wallet.volunteer_id, []),
+        }
+        for idx, wallet in enumerate(wallets, start=1)
+    ]
     return JsonResponse({"organization_id": org.id, "leaderboard": leaderboard})

@@ -31,6 +31,8 @@ class Activity(models.Model):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     capacity = models.PositiveIntegerField(default=1)
+    base_points_per_hour = models.PositiveIntegerField(default=6)
+    difficulty_multiplier = models.DecimalField(max_digits=4, decimal_places=2, default=1.00)
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
@@ -320,3 +322,69 @@ class ParticipationFeedback(models.Model):
     comments = models.TextField(blank=True, default="")
     points_adjustment = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
+class ActivityAnnouncement(models.Model):
+    activity = models.ForeignKey(
+        Activity,
+        on_delete=models.CASCADE,
+        related_name="announcements",
+    )
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        related_name="activity_announcements",
+    )
+    author = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="authored_announcements",
+    )
+    title = models.CharField(max_length=255)
+    body = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.title} ({self.activity.title})"
+
+
+class UserNotification(models.Model):
+    class Kind(models.TextChoices):
+        ANNOUNCEMENT = "announcement", "Announcement"
+        ACTIVITY_UPDATE = "activity_update", "Activity update"
+        APPLICATION_STATUS = "application_status", "Application status"
+        TIME_ENTRY_STATUS = "time_entry_status", "Time entry status"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    organization = models.ForeignKey(
+        Organization,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    activity = models.ForeignKey(
+        Activity,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="notifications",
+    )
+    kind = models.CharField(max_length=30, choices=Kind.choices)
+    title = models.CharField(max_length=255)
+    message = models.TextField()
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Notification #{self.id} -> {self.user}"

@@ -1,13 +1,20 @@
 from django.db import transaction
 from .models import Badge, PointTransaction, PointWallet, VolunteerBadge
+from decimal import Decimal, ROUND_HALF_UP
 
 
-def calculate_points_for_minutes(minutes: int) -> int:
-    # 1 point per 10 validated minutes (minimum 1 point if positive minutes)
+def calculate_points_for_minutes(minutes: int, activity=None) -> int:
     if minutes <= 0:
         return 0
-    return max(1, minutes // 10)
-
+    if activity is None:
+        return max(1, minutes // 10)
+    hours = Decimal(minutes) / Decimal(60)
+    base_rate = Decimal(getattr(activity, "base_points_per_hour", 6))
+    multiplier = Decimal(str(getattr(activity, "difficulty_multiplier", "1.00")))
+    raw_points = (hours * base_rate * multiplier).quantize(
+        Decimal("1"), rounding=ROUND_HALF_UP
+    )
+    return max(1, int(raw_points))
 
 @transaction.atomic
 def apply_points(
