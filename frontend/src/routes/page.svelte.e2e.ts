@@ -108,3 +108,68 @@ for (const path of ["/login", "/register"]) {
         await expect(email).toBeInViewport();
     });
 }
+
+test("an organisation publishes two shifts to volunteer and coordinator tabs", async ({
+    page,
+    context,
+}) => {
+    await signIn(page, "office@example.test");
+    await page.getByRole("link", { name: "Oportunitate nouă" }).click();
+    const volunteer = await context.newPage();
+    await signIn(volunteer, "alex@example.test");
+    await expect(volunteer.getByRole("heading", { name: "Oportunități" })).toBeVisible();
+    const coordinator = await context.newPage();
+    await signIn(coordinator, "ioana@example.test");
+    await expect(coordinator).toHaveURL("/");
+    await coordinator.goto("/coordinator/green-streets");
+    await expect(coordinator.getByRole("article")).toHaveCount(2);
+
+    const title = "Grădina comunitară";
+    await page.getByLabel("Titlu").fill(title);
+    await page.getByLabel("Descriere").fill("Pregătim grădina pentru primăvară.");
+    await page.getByLabel("Loc de întâlnire").fill("Intrarea dinspre lac");
+    await page.locator("#cover").setInputFiles("static/favicon-96x96.png");
+    await expect(page.getByAltText("Previzualizarea copertei")).toBeVisible();
+    const add = page.getByRole("button", { name: "Adaugă o tură" });
+    await add.click();
+    await page.getByRole("button", { name: "Elimină tura 2" }).click();
+    await add.click();
+    const date = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+    for (const i of [0, 1]) {
+        await page
+            .getByLabel("Început", { exact: true })
+            .nth(i)
+            .fill(date + (i ? "T13:00" : "T09:00"));
+        await page
+            .getByLabel("Sfârșit", { exact: true })
+            .nth(i)
+            .fill(date + (i ? "T12:00" : "T10:35"));
+        await page.getByLabel("Locuri disponibile").nth(i).fill("7");
+    }
+    await expect(page.getByText("10 diamante pentru tura completă")).toBeVisible();
+    const publish = page.getByRole("button", { name: "Publică oportunitatea" });
+    await publish.click();
+    await expect(page.getByRole("alert")).toContainText("coordonator");
+    await page.getByRole("checkbox", { name: "Ioana Dumitru" }).click();
+    await publish.click();
+    await expect(page.getByRole("alert")).toContainText("Tura 2");
+    await page
+        .getByLabel("Sfârșit", { exact: true })
+        .nth(1)
+        .fill(date + "T14:00");
+    await publish.click();
+    await expect(page).toHaveURL("/org");
+    await expect(page.getByRole("article").filter({ hasText: title })).toContainText("2 ture");
+    await expect(coordinator.getByText(title)).toBeVisible();
+    await volunteer.getByRole("link", { name: title }).click();
+    await expect(volunteer.getByText("Intrarea dinspre lac")).toBeVisible();
+    await volunteer.reload();
+    await expect(volunteer.getByRole("heading", { name: title })).toBeVisible();
+    await expect(volunteer.locator("img[src^='blob:']").first()).toBeVisible();
+    await expect(volunteer.locator("button:has(time)")).toHaveCount(2);
+    await volunteer.locator("button:has(time)").first().click();
+    await volunteer.getByRole("button", { name: "Aplică", exact: true }).click();
+    await expect(volunteer.getByText("Ai aplicat la tură")).toBeVisible();
+    await volunteer.goto("/org/activities/new");
+    await expect(volunteer).toHaveURL("/");
+});
