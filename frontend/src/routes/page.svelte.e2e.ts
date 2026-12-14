@@ -357,3 +357,17 @@ test("coordinator invitation requires volunteer acceptance", async ({ page, cont
     await expect(volunteer).toHaveURL("/profile");
     await expect(page.getByText("Invitații în așteptare")).toHaveCount(0);
 });
+
+test("organisation profile photo persists after saving", async ({ page }) => {
+    await signIn(page, "office@example.test");
+    await page.getByRole("button", { name: "Meniu" }).click();
+    await page.getByRole("link", { name: "Profil" }).click();
+    await page.getByRole("button", { name: "Schimbă fotografia" }).click();
+    await page.getByLabel("Fotografie de profil").setInputFiles("static/apple-touch-icon.png");
+    await expect(page.getByAltText("Previzualizare")).toBeVisible();
+    await page.getByRole("button", { name: "Salvează" }).click();
+    const logo = page.getByAltText("Fotografia organizației");
+    await expect(logo).toHaveAttribute("src", /^data:image/);
+    await page.reload();
+    await expect(logo).toHaveAttribute("src", /^data:image/);
+});

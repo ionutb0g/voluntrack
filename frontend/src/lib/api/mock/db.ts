@@ -38,7 +38,9 @@ export const organisations: Record<string, Organisation> = {
     "green-streets": {
         id: "green-streets",
         name: "Green Streets",
-        logoUrl: "https://github.com/shadcn.png",
+        get logoUrl() {
+            return globalThis.localStorage?.getItem("voluntrack.logo." + this.id) ?? "https://github.com/shadcn.png";
+        },
     },
     speranta: {
         id: "speranta",
