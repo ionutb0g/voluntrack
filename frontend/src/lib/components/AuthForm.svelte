@@ -46,16 +46,16 @@
 <svelte:head><title>{title} · Voluntrack</title></svelte:head>
 
 <main
-    class="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6 pt-[calc(2rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))]"
+    class="mx-auto flex max-w-md flex-col px-6 pt-[calc(3rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] md:min-h-dvh md:justify-center md:pt-[calc(2rem+env(safe-area-inset-top))]"
 >
-    <div class="mb-10 flex items-center gap-2 font-heading text-xl font-black">
+    <div class="mb-6 flex items-center gap-2 font-heading text-xl font-black md:mb-10">
         <span class="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground"
             ><HeartHandshakeIcon /></span
         >
         Voluntrack
     </div>
     <h1 class="text-3xl font-black tracking-tight">{title}</h1>
-    <p class="mt-2 mb-7 text-muted-foreground">
+    <p class="mt-2 mb-5 text-muted-foreground md:mb-7">
         {registering ? "Înscrie-te ca voluntar." : "Intră în contul tău Voluntrack."}
     </p>
     <form onsubmit={submit}>

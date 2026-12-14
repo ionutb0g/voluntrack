@@ -92,3 +92,19 @@ test("coordinators only manage assigned activities and can still volunteer elsew
         page.getByText(/Ești pe locul|Ai intrat pe lista|Pe lista de așteptare/i).first(),
     ).toBeVisible();
 });
+
+for (const path of ["/login", "/register"]) {
+    test(`${path} fields stay anchored when the mobile viewport shrinks`, async ({ page }) => {
+        await page.goto(path);
+        const email = page.getByLabel("E-mail");
+        await email.focus();
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        // Allow browser scrolling to reveal the focused input, but catch re-centering.
+        const position = () =>
+            email.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+        const initial = await position();
+        await page.setViewportSize({ width: 390, height: 480 });
+        expect(await position()).toBeCloseTo(initial, 0);
+        await expect(email).toBeInViewport();
+    });
+}
