@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { openDetail } from "#lib/navigation/coordinator.ts";
     import * as Item from "./ui/item/index.ts";
     import * as Empty from "./ui/empty/index.ts";
     import { startLabel } from "#lib/format.ts";
@@ -15,6 +16,7 @@
                 {#snippet child({ props })}
                     <a
                         {...props}
+                        onclick={openDetail}
                         href={`/coordinator/${orgId}/activities/${encodeURIComponent(activity.id)}`}
                     >
                         {#if activity.imageUrl}<img

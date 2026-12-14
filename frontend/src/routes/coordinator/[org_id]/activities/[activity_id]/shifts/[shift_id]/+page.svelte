@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { backToParent } from "#lib/navigation/coordinator.ts";
     import { refreshAll } from "$app/navigation";
     import { ArrowLeftIcon, CheckIcon } from "@lucide/svelte";
     import { toast } from "svelte-sonner";
@@ -38,10 +39,17 @@
 </script>
 
 <svelte:head><title>Tură · {shift.title}</title></svelte:head>
-<main class="mx-auto max-w-lg px-4 pt-[env(safe-area-inset-top)] pb-[calc(var(--tabbar-h)+1rem)]">
-    <Button class="h-12 px-0 text-sm" variant="link" href={data.back}><ArrowLeftIcon /> Ture</Button
+<header
+    class="fixed inset-x-0 top-0 z-30 flex h-(--header-h) items-center gap-2 border-b bg-background px-2 pt-[env(safe-area-inset-top,0px)]"
+>
+    <Button size="icon" variant="ghost" aria-label="Ture" href={data.back} onclick={backToParent}
+        ><ArrowLeftIcon class="size-5" /></Button
     >
-    <p class="text-sm text-muted-foreground">{shift.title}</p>
+    <span class="truncate font-heading font-semibold">{shift.title}</span>
+</header>
+<main
+    class="mx-auto max-w-lg px-4 pt-[calc(var(--header-h)+1rem)] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)]"
+>
     <h1 class="my-2 text-xl font-black">
         {startLabel(shift.startsAt)} – {startLabel(shift.endsAt)}
     </h1>

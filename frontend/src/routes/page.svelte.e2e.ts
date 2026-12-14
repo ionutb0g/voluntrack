@@ -89,11 +89,27 @@ test("coordinators only manage assigned activities and can still volunteer elsew
         "page",
     );
     await expect(nav.getByRole("link", { name: "Ture" })).toHaveCount(0);
+    await page.evaluate(() => {
+        document.addEventListener("animationstart", (event) => {
+            if (event.animationName === "coordinator-over")
+                document.body.dataset.lastSlide = document.documentElement.dataset.detailTransition;
+        });
+    });
     await page.getByRole("link", { name: /Plantăm copaci/ }).click();
+    await expect(nav).toHaveCount(0);
+    await expect(page.locator("body")).toHaveAttribute("data-last-slide", "push");
     await expect(page.getByText("Despre activitate")).toBeVisible();
+    await page.getByRole("tab", { name: "Anunțuri" }).click();
+    await expect(page.getByText(/Aici vor apărea anunțurile/)).toBeVisible();
+    await expect(page.getByText("Despre activitate")).toBeHidden();
     await page.getByRole("tab", { name: /Ture/ }).click();
     await page.getByRole("tabpanel").getByRole("link").first().click();
     await expect(page.getByText(/Voluntari confirmați/)).toBeVisible();
+    await expect(nav).toHaveCount(0);
+    await page.getByRole("link", { name: "Ture", exact: true }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-last-slide", "pop");
+    await expect(page.getByRole("tab", { name: /Ture/ })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tabpanel").getByRole("link").first().click();
     const pending = page.locator("section").filter({ hasText: "Cereri în așteptare" });
     await pending.getByRole("button", { name: "Respinge" }).first().click();
     await page.getByRole("button", { name: "Respinge cererea" }).click();
@@ -102,6 +118,8 @@ test("coordinators only manage assigned activities and can still volunteer elsew
     await expect(page.getByText("Cereri respinse (1)")).toBeVisible();
     await page.getByRole("link", { name: "Ture", exact: true }).click();
     await expect(page.getByRole("tab", { name: /Ture/ })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("link", { name: "Activități", exact: true }).click();
+    await expect(nav).toBeVisible();
     await page.goto("/coordinator/green-streets/activities/10/shifts/10-1");
     await expect(page).toHaveURL("/coordinator/green-streets");
     await nav.getByRole("link", { name: "Profil" }).click();

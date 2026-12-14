@@ -35,16 +35,20 @@
 		const to = navigation.to?.url.pathname;
 		if (
 			!document.startViewTransition ||
-			layer.instant ||
+			(navigation.type === "popstate" && layer.instant) ||
 			!from ||
 			!to ||
-			from === to ||
-			!sameTabGroup(from, to)
+			from === to
 		) {
 			return;
 		}
+		const detail = /^\/coordinator\/[^/]+(?:\/activities\/[^/]+(?:\/shifts\/[^/]+)?)?$/;
 		const root = document.documentElement;
-		root.dataset.tabTransition = "";
+		const tabs = sameTabGroup(from, to);
+		if (!tabs && (!detail.test(from) || !detail.test(to) ||
+			!(to.startsWith(from + "/") || from.startsWith(to + "/")))) return;
+		const key = tabs ? "tabTransition" : "detailTransition";
+		root.dataset[key] = tabs ? "" : to.length > from.length ? "push" : "pop";
 		return new Promise((resolve) => {
 			const transition = document.startViewTransition(async () => {
 				resolve();
@@ -52,7 +56,7 @@
 				await visibleImagesReady();
 			});
 			transition.finished.finally(
-				() => delete root.dataset.tabTransition,
+				() => delete root.dataset[key],
 			);
 		});
 	});

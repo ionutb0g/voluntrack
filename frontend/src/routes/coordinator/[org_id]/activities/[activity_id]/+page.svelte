@@ -1,7 +1,9 @@
 <script lang="ts">
+    import * as Empty from "#lib/components/ui/empty/index.ts";
+    import { openDetail, backToParent } from "#lib/navigation/coordinator.ts";
     import { page } from "$app/state";
     import { goto } from "$app/navigation";
-    import { ArrowLeftIcon, ChevronRightIcon, MapPinIcon } from "@lucide/svelte";
+    import { ArrowLeftIcon, ChevronRightIcon, MapPinIcon, MegaphoneIcon } from "@lucide/svelte";
     import * as Tabs from "#lib/components/ui/tabs/index.ts";
     import { Badge } from "#lib/components/ui/badge/index.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
@@ -10,37 +12,65 @@
     import type { PageProps } from "./$types";
     let { data }: PageProps = $props();
     const activity = $derived(data.activity);
-    const tab = $derived(page.url.searchParams.get("tab") === "shifts" ? "shifts" : "details");
+    const requested = $derived(page.url.searchParams.get("tab"));
+    const tab = $derived(
+        requested === "shifts" || requested === "announcements" ? requested : "details",
+    );
     const schedule = $derived(data.schedule.filter((s) => Date.parse(s.endsAt) > clock.now));
     const pending = $derived(schedule.reduce((sum, s) => sum + s.pendingCount, 0));
 </script>
 
 <svelte:head><title>{activity.title} · Coordonator</title></svelte:head>
-<main class="mx-auto max-w-lg px-4 pt-[env(safe-area-inset-top)] pb-[calc(var(--tabbar-h)+1rem)]">
-    <Button variant="link" href={data.base} class="h-12 px-0 text-sm"
-        ><ArrowLeftIcon /> Activități</Button
+<Tabs.Root
+    class="contents"
+    value={tab}
+    onValueChange={(value) =>
+        goto(page.url.pathname + (value === "details" ? "" : "?tab=" + value), {
+            shallow: true,
+            replace: true,
+            state: page.state,
+        })}
+>
+    <header
+        class="fixed inset-x-0 top-0 z-30 flex h-[calc(var(--header-h)+var(--tabs-h))] flex-col border-b bg-background pt-[env(safe-area-inset-top,0px)]"
     >
-    <p class="text-sm text-muted-foreground">{data.workspace.name}</p>
-    <h1 class="my-2 text-2xl font-black wrap-anywhere">{activity.title}</h1>
-    <Tabs.Root
-        value={tab}
-        onValueChange={(value) =>
-            goto(page.url.pathname + (value === "shifts" ? "?tab=shifts" : ""), {
-                shallow: true,
-                replace: true,
-            })}
-    >
+        <div class="flex h-12 shrink-0 items-center gap-2 px-2">
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Activități"
+                href={data.base}
+                onclick={backToParent}><ArrowLeftIcon class="size-5" /></Button
+            >
+            <h1 class="truncate font-heading font-semibold">{activity.title}</h1>
+        </div>
         <Tabs.List
             variant="line"
-            class="sticky top-[env(safe-area-inset-top)] z-10 grid w-full grid-cols-2 border-b bg-background group-data-horizontal/tabs:h-12"
+            class="h-(--tabs-h) w-full px-2 group-data-horizontal/tabs:h-(--tabs-h)"
         >
-            <Tabs.Trigger value="details" class="text-sm">Detalii</Tabs.Trigger>
-            <Tabs.Trigger value="shifts" class="text-sm"
-                >Ture ({schedule.length}) {#if pending}<Badge
-                        >{pending} {pending === 1 ? "cerere" : "cereri"}</Badge
+            <Tabs.Trigger value="details">Detalii</Tabs.Trigger>
+            <Tabs.Trigger value="announcements">Anunțuri</Tabs.Trigger>
+            <Tabs.Trigger value="shifts"
+                >Ture {#if pending}<Badge aria-label={pending + " cereri în așteptare"}
+                        >{pending}</Badge
                     >{/if}</Tabs.Trigger
             >
         </Tabs.List>
+    </header>
+    <main
+        class="mx-auto max-w-lg px-4 pt-[calc(var(--header-h)+var(--tabs-h))] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)]"
+    >
+        <Tabs.Content value="announcements">
+            <Empty.Root class="mt-16 px-4">
+                <Empty.Header>
+                    <Empty.Media variant="icon"><MegaphoneIcon /></Empty.Media>
+                    <Empty.Title>Anunțuri</Empty.Title>
+                    <Empty.Description
+                        >Aici vor apărea anunțurile organizației și ale coordonatorilor.</Empty.Description
+                    >
+                </Empty.Header>
+            </Empty.Root>
+        </Tabs.Content>
         <Tabs.Content value="details" class="grid gap-5 pt-3">
             {#if activity.imageUrl}<img
                     src={activity.imageUrl}
@@ -67,6 +97,7 @@
                     <li>
                         <a
                             class="flex items-center gap-3 py-4 active:bg-muted"
+                            onclick={openDetail}
                             href={page.url.pathname + "/shifts/" + shift.id}
                         >
                             <span class="grid min-w-0 flex-1 gap-1">
@@ -99,5 +130,5 @@
                 {/each}
             </ul>
         </Tabs.Content>
-    </Tabs.Root>
-</main>
+    </main>
+</Tabs.Root>
