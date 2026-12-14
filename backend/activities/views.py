@@ -637,10 +637,6 @@ def shift_assignments_view(request, activity_id: int):
 
     return JsonResponse(_serialize_assignment(assignment), status=201 if created else 200)
 
-
-# --- Time Tracking: Clock-In, Clock-Out & Validation (Sprint 3) ---
-
-
 @require_auth
 @require_http_methods(["POST"])
 def clock_in_view(request, activity_id: int):
@@ -655,10 +651,14 @@ def clock_in_view(request, activity_id: int):
     if data is None:
         return JsonResponse({"error": "Invalid JSON"}, status=400)
 
-    shift = None
-    if data.get("shift_id"):
-        shift = get_object_or_404(ActivityShift, pk=data["shift_id"], activity=activity)
-
+    shift_id = data.get("shift_id")
+    if not shift_id:
+        return JsonResponse({"error": "shift_id is required for clock-in"}, status=400)
+    shift = get_object_or_404(ActivityShift, pk=shift_id, activity=activity)
+    if ShiftAssignment.objects.filter(shift=shift).exists() and not ShiftAssignment.objects.filter(
+        shift=shift, volunteer=request.user
+    ).exists():
+        return JsonResponse({"error": "Volunteer is not assigned to this shift"}, status=403)
     with transaction.atomic():
         open_entry = TimeEntry.objects.select_for_update().filter(
             application=app,
