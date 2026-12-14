@@ -1,13 +1,15 @@
 # Voluntrack frontend
 
-SvelteKit client for volunteers, coordinators and organisations. The current
-client uses a browser mock. For the proposed Django interface, start with the
-[API handoff](docs/api/README.md), [OpenAPI 3.1 file](docs/api/openapi.yaml)
-and [backend integration checklist](docs/api/django.md).
+SvelteKit client for volunteers, coordinators and organisations. The Docker image uses
+the browser fixtures. The Django adapter follows the
+[API contract](docs/api/README.md) and [OpenAPI document](docs/api/openapi.yaml).
 
 ## Developing
 
 From the frontend directory, run `vp install` and then `vp run dev`.
+Set `VITE_API_MODE=django` in .env.development.local to use a standalone
+Django server on port 8001. Set `VITE_API_MODE=mock` for the browser fixtures.
+The four-service Docker stack runs on port 8080 independently of this setting.
 
 Run `vp run check` for Svelte and TypeScript diagnostics and `vp test --run` for unit tests.
 
