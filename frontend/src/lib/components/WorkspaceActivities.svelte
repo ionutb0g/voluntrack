@@ -1,4 +1,6 @@
 <script lang="ts">
+    import * as Item from "./ui/item/index.ts";
+    import * as Empty from "./ui/empty/index.ts";
     import { startLabel } from "#lib/format.ts";
     import type { ActivityCard } from "#lib/types.ts";
     let { activities, title }: { activities: ActivityCard[]; title: string } = $props();
@@ -7,14 +9,22 @@
 <section class="mb-8 grid gap-3">
     <h2 class="text-lg font-bold">{title}</h2>
     {#each activities as activity (activity.id)}
-        <article class="rounded-xl border p-4">
-            <h3 class="font-bold">{activity.title}</h3>
-            <p class="mt-2 text-sm text-muted-foreground">
-                {startLabel(activity.startsAt)} · {activity.shiftsCount}
-                {activity.shiftsCount === 1 ? "tură" : "ture"}
-            </p>
-        </article>
+        <Item.Root variant="outline" class="rounded-xl p-4">
+            {#snippet child({ props })}
+                <article {...props}>
+                    <Item.Content>
+                        <Item.Title class="text-base font-bold"
+                            ><h3>{activity.title}</h3></Item.Title
+                        >
+                        <Item.Description class="text-sm">
+                            {startLabel(activity.startsAt)} · {activity.shiftsCount}
+                            {activity.shiftsCount === 1 ? "tură" : "ture"}
+                        </Item.Description>
+                    </Item.Content>
+                </article>
+            {/snippet}
+        </Item.Root>
     {:else}
-        <p class="text-muted-foreground">Nu ai activități programate.</p>
+        <Empty.Root><Empty.Description>Nu ai activități programate.</Empty.Description></Empty.Root>
     {/each}
 </section>

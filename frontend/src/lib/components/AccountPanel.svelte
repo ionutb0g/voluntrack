@@ -3,6 +3,8 @@
     import type { Snippet } from "svelte";
     import { ChevronRightIcon, LogOutIcon } from "@lucide/svelte";
     import { logout, type Account } from "#lib/api/auth.ts";
+    import * as Avatar from "./ui/avatar/index.ts";
+    import * as Item from "./ui/item/index.ts";
     import { Button } from "./ui/button/index.ts";
     let { account, children }: { account: Account; children?: Snippet } = $props();
 </script>
@@ -16,12 +18,11 @@
 </header>
 <main class="push-under mx-auto max-w-lg px-4 pt-(--header-h) pb-(--tabbar-h)">
     <section class="flex flex-col items-center gap-1 py-10 text-center">
-        <span
-            aria-hidden="true"
-            class="mb-3 grid size-20 place-items-center rounded-full bg-primary/10 text-2xl font-bold text-primary"
-        >
-            {initials(account.name)}
-        </span>
+        <Avatar.Root aria-hidden="true" class="mb-3 size-20">
+            <Avatar.Fallback class="bg-primary/10 text-2xl font-bold text-primary">
+                {initials(account.name)}
+            </Avatar.Fallback>
+        </Avatar.Root>
         <h2 class="max-w-full text-2xl font-black wrap-anywhere">{account.name}</h2>
         <p class="max-w-full wrap-anywhere text-muted-foreground">{account.email}</p>
     </section>
@@ -29,12 +30,21 @@
         <section class="mb-8 grid gap-3">
             <h2 class="text-lg font-bold">Spații de coordonare</h2>
             {#each account.coordinatorOrganizations as org (org.id)}
-                <a
-                    class="flex items-center justify-between rounded-xl border p-4 font-semibold"
-                    href="/coordinator/{org.id}"
-                >
-                    {org.name}<ChevronRightIcon class="size-5 text-muted-foreground" />
-                </a>
+                <Item.Root variant="outline" class="rounded-xl p-4">
+                    {#snippet child({ props })}
+                        <a {...props} href="/coordinator/{org.id}">
+                            <Item.Content
+                                ><Item.Title class="text-base font-semibold">{org.name}</Item.Title
+                                ></Item.Content
+                            >
+                            <Item.Actions
+                                ><ChevronRightIcon
+                                    class="size-5 text-muted-foreground"
+                                /></Item.Actions
+                            >
+                        </a>
+                    {/snippet}
+                </Item.Root>
             {/each}
         </section>
     {/if}
