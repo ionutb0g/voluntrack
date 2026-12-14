@@ -301,3 +301,34 @@ test("conflicts block other activities but allow adjacent shifts", async ({ page
     await page.locator("button:has(time)").nth(1).click();
     await expect(page.getByRole("button", { name: "Aplică", exact: true })).toBeEnabled();
 });
+
+test("coordinator invitation requires volunteer acceptance", async ({ page, context }) => {
+    await signIn(page, "office@example.test");
+    await page.getByRole("button", { name: "Meniu" }).click();
+    await page.getByRole("link", { name: "Coordonatori" }).click();
+    const invite = page.getByRole("button", { name: "Invită", exact: true });
+    const send = page.getByRole("button", { name: "Trimite invitația" });
+    const email = page.getByLabel("E-mail");
+    await invite.click();
+    await email.fill("ioana@example.test");
+    await send.click();
+    await expect(page.getByText("Acest voluntar este deja coordonator.")).toBeVisible();
+    await email.fill("Alex@example.test");
+    await send.click();
+    await expect(page.getByText("alex@example.test")).toBeVisible();
+    await invite.click();
+    await email.fill("alex@example.test");
+    await send.click();
+    await expect(page.getByText("Există deja o invitație în așteptare.")).toBeVisible();
+    const volunteer = await context.newPage();
+    await signIn(volunteer, "alex@example.test");
+    await expect(volunteer).toHaveURL("/");
+    await volunteer.goto("/coordinator/green-streets");
+    await expect(volunteer).toHaveURL("/profile");
+    await volunteer.getByRole("button", { name: "Acceptă" }).click();
+    await volunteer.getByRole("link", { name: "Green Streets" }).click();
+    await expect(volunteer).toHaveURL("/coordinator/green-streets");
+    await page.reload();
+    await expect(page.getByText("Alex Popa")).toBeVisible();
+    await expect(page.getByText("Invitații în așteptare")).toHaveCount(0);
+});

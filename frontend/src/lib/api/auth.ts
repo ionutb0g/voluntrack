@@ -1,3 +1,4 @@
+import { invitations } from "./mock/invitations.ts";
 // Browser-only mock. Replace these operations with Django session requests.
 export type Account = {
     id: string;
@@ -58,14 +59,28 @@ async function derive(password: string, salt: string) {
 
 function start(account: Account) {
     sessionStorage.setItem(sessionKey, account.email);
-    return account;
+    return currentAccount()!;
 }
 
 export function currentAccount(): Account | null {
     if (typeof sessionStorage === "undefined") return null;
     const email = sessionStorage.getItem(sessionKey);
     if (!email) return null;
-    return demoAccounts.find((a) => a.email === email) ?? lookup(email)?.account ?? null;
+    return accountByEmail(email);
+}
+
+export function accountByEmail(email: string): Account | null {
+    email = normalize(email);
+    const account = demoAccounts.find((a) => a.email === email) ?? lookup(email)?.account ?? null;
+    if (account?.accountType !== "volunteer") return account;
+    const accepted = invitations().filter((i) => i.accepted && i.volunteer.id === account.id);
+    return {
+        ...account,
+        coordinatorOrganizations: [
+            ...account.coordinatorOrganizations,
+            ...accepted.map((i) => i.organisation),
+        ],
+    };
 }
 
 export function logout() {

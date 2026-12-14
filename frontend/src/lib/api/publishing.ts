@@ -1,3 +1,4 @@
+import { acceptedCoordinators } from "./mock/invitations.ts";
 import { currentAccount } from "./auth.ts";
 import { activities, shifts, people } from "./mock/db.ts";
 import { readDrafts, writeDraft, DraftConflict, loadPublications } from "./mock/publications.ts";
@@ -23,8 +24,14 @@ function organisationId() {
 
 // GET /api/org/coordinators/ — the active members of this organisation.
 const members: Record<string, string[]> = { "green-streets": ["ioana", "mihai"] };
+function roster(orgId: string) {
+    return [
+        ...(members[orgId] ?? []).map((id) => ({ ...people[id] })),
+        ...acceptedCoordinators(orgId),
+    ];
+}
 export async function getCoordinators() {
-    return (members[organisationId()] ?? []).map((id) => ({ ...people[id] }));
+    return roster(organisationId());
 }
 
 export function validateOpportunity(input: Opportunity, roster: string[], now = Date.now()) {
@@ -143,7 +150,12 @@ export async function updateDraft(draft: Draft, changes: Partial<Opportunity>) {
         updated: Date.now(),
         revision: draft.revision + 1,
     };
-    validateSections(updated, members[orgId] ?? [], Date.now(), draft);
+    validateSections(
+        updated,
+        roster(orgId).map((person) => person.id),
+        Date.now(),
+        draft,
+    );
     await writeDraft(updated);
     return updated;
 }
@@ -152,7 +164,10 @@ export async function publishDraft(id: string, revision: number) {
     const input = await getDraft(id);
     if (!input || input.revision !== revision) throw new DraftConflict();
     const { orgId } = input;
-    validateOpportunity(input, members[orgId] ?? []);
+    validateOpportunity(
+        input,
+        roster(orgId).map((person) => person.id),
+    );
     await writeDraft(input, {
         activity: {
             id,

@@ -1,3 +1,4 @@
+import { acceptedCoordinators } from "./mock/invitations.ts";
 import { activeApplication, conflictingShift } from "./conflicts.ts";
 import { loadPublications } from "./mock/publications.ts";
 import { shiftGems } from "#lib/gems.ts";
@@ -116,6 +117,7 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
     const a = activities[id];
     if (!a) return null;
     const org = organisations[a.orgId];
+    const accepted = acceptedCoordinators(a.orgId);
     return {
         id: a.id,
         title: a.title,
@@ -125,7 +127,9 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         distanceKm: a.distanceKm,
         organisation: { ...org },
         isCoordinator: a.coordinatorIds.includes(currentAccount()?.id ?? ""),
-        coordinators: a.coordinatorIds.map((pid) => ({ ...people[pid] })),
+        coordinators: a.coordinatorIds.map((pid) => ({
+            ...(people[pid] ?? accepted.find((person) => person.id === pid)!),
+        })),
         shifts: shifts
             .filter((s) => s.activityId === id)
             .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())

@@ -36,3 +36,12 @@ intervals are allowed. Withdrawn and declined applications do not block time.
 
 Each shift in the volunteer response includes `conflict`, either null or the
 conflicting activity title, startsAt and endsAt. Recheck on submission.
+
+## Coordinator invitations
+
+- `POST /api/org/coordinator-invitations/` accepts `{ "email": "alex@example.test" }` from an organisation. Trim and lowercase the email and match an existing volunteer. Reject existing memberships and duplicate pending invitations. Derive the organisation from the session.
+- `GET /api/org/coordinator-invitations/` lists pending volunteers for the signed-in organisation. Return each volunteer's ID, name and email.
+- `GET /api/me/coordinator-invitations/` lists pending organisations (ID and name) for the signed-in volunteer.
+- `POST /api/me/coordinator-invitations/{org_id}/accept/` accepts only the caller's invitation. Atomically activate membership and clear the pending invitation. Include the organisation in the volunteer's workspaces and the volunteer in the organisation's coordinator roster. Activity assignments remain separate.
+
+The browser mock shares invitations between tabs on the same origin. It does not send email.
