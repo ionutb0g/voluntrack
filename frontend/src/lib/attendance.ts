@@ -1,4 +1,4 @@
-import type { Attendance } from "./types.ts";
+import type { Attendance, FeedbackVote } from "./types.ts";
 import { CLOCK_IN_OPENS_BEFORE_MS } from "./clock-in.ts";
 import { shiftGems } from "./gems.ts";
 
@@ -45,4 +45,29 @@ export function earnedGems(record: Attendance) {
     return record.clockedInAt && record.clockedOutAt
         ? shiftGems(Date.parse(record.clockedOutAt) - Date.parse(record.clockedInAt))
         : 0;
+}
+
+export function feedbackGems(record: Attendance, vote: FeedbackVote) {
+    return vote === "positive" ? 10 : -Math.min(10, earnedGems(record));
+}
+
+export function giveFeedback(
+    record: Attendance | null,
+    vote: FeedbackVote,
+    coordinatorId: string,
+    now: number,
+): Attendance {
+    if (!record || !earnedGems(record))
+        throw new Error("Feedbackul necesită o tură finalizată cu timp lucrat.");
+    if (record.feedback)
+        throw new Error("Un coordonator a oferit deja feedback pentru această tură.");
+    return {
+        ...record,
+        feedback: {
+            vote,
+            coordinatorId,
+            createdAt: new Date(now).toISOString(),
+            gems: feedbackGems(record, vote),
+        },
+    };
 }

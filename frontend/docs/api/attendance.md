@@ -33,3 +33,20 @@ In Django, settle the credit exactly once per attendance in the same transaction
 as checkout, including retries and races with automatic checkout. The browser
 mock derives a completed record on read after the deadline and totals the records
 for each organisation. No background browser task is required to earn the credit.
+
+## Optional coordinator feedback
+
+`POST /api/coordinator/shifts/{id}/attendance/{volunteer_id}/feedback/`
+accepts `{"vote":"positive"}` or `{"vote":"negative"}` after a validated
+checkout with positive worked time. Any current coordinator assigned to the
+activity can submit. Use the authenticated coordinator ID and server timestamp.
+
+Allow one immutable feedback row per attendance. Enforce uniqueness in the
+database and commit the row and gem adjustment together. The first successful
+submission wins. Return 409 on a repeated or concurrent submission, including
+one by the same coordinator. Show the recorded vote to all assigned coordinators.
+
+A positive vote adds 10 gems. A negative vote deducts the smaller of 10 gems and
+that shift's attendance award. Other shifts and challenge rewards are unaffected.
+No feedback means zero adjustment. Include the signed adjustment alongside the
+attendance credit in the volunteer's organisation balance breakdown.

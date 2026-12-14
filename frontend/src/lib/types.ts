@@ -82,7 +82,10 @@ export type MyShift = {
     unreadUpdates: number;
 };
 
+export type FeedbackVote = "positive" | "negative";
+
 export type Attendance = {
+    feedback?: { vote: FeedbackVote; coordinatorId: string; createdAt: string; gems: number };
     requestedAt: string;
     rejected: boolean;
     clockedInAt: string | null;

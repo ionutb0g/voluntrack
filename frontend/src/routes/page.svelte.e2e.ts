@@ -462,6 +462,57 @@ test("coordinator validates a clock-in and volunteer earns gems only for worked 
     await expect(page.getByRole("main")).toContainText("10");
     await manager.reload();
     await expect(alex).toContainText("Finalizat");
+    const second = await context.newPage();
+    await signIn(second, "mihai@example.test");
+    await expect(second).toHaveURL("/");
+    await second.goto(manager.url());
+    const sameVolunteer = second.getByRole("listitem").filter({ hasText: "Alex Popa" });
+    await alex.getByRole("button", { name: "Feedback pozitiv" }).click();
+    await sameVolunteer.getByRole("button", { name: "Feedback negativ" }).click();
+    const confirm = (tab: Page) => tab.getByRole("button", { name: "Confirmă feedbackul" }).click();
+    // Queue both writes before either tab can dismiss the other's confirmation.
+    const lockName = "voluntrack.attendance.5-1";
+    await page.evaluate(
+        (name) =>
+            new Promise<void>((ready) => {
+                void navigator.locks.request(
+                    name,
+                    () =>
+                        new Promise<void>((release) => {
+                            window.addEventListener("release-votes", () => release(), {
+                                once: true,
+                            });
+                            ready();
+                        }),
+                );
+            }),
+        lockName,
+    );
+    const queued = () =>
+        page.evaluate(
+            async (name) =>
+                (await navigator.locks.query()).pending?.filter((l) => l.name === name).length,
+            lockName,
+        );
+    try {
+        await confirm(manager);
+        await expect.poll(queued).toBe(1);
+        await confirm(second);
+        await expect.poll(queued).toBe(2);
+    } finally {
+        await page.evaluate(() => window.dispatchEvent(new Event("release-votes")));
+    }
+    await expect(
+        second.getByText("Un coordonator a oferit deja feedback pentru această tură."),
+    ).toBeVisible();
+    for (const row of [alex, sameVolunteer]) {
+        await expect(row.getByRole("button")).toHaveCount(0);
+        await expect(row).toContainText("Feedback pozitiv");
+    }
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Green Streets/ })).toHaveText(
+        "Green Streets 20",
+    );
 });
 
 for (const automatic of [true, false]) {
@@ -501,6 +552,21 @@ for (const automatic of [true, false]) {
             await expect(page.getByRole("main")).toContainText(automatic ? "10" : "2");
             await manager.reload();
             await expect(alex).toContainText("Finalizat");
+            await expect(alex.getByRole("button", { name: "Clock out" })).toHaveCount(0);
+            const vote = automatic ? "Feedback pozitiv" : "Feedback negativ";
+            await alex.getByRole("button", { name: vote }).click();
+            await manager.getByRole("button", { name: "Anulează" }).click();
+            await alex.getByRole("button", { name: vote }).click();
+            await manager.getByRole("button", { name: "Confirmă feedbackul" }).click();
+            await expect(alex.getByRole("button")).toHaveCount(0);
+            const wallet = page.getByRole("button", { name: /Green Streets/ });
+            await expect(wallet).toContainText(automatic ? "20" : "0");
+            await wallet.click();
+            await expect(page.getByText(vote, { exact: false })).toContainText(
+                automatic ? "+10" : "-2",
+            );
+            await manager.reload();
+            await expect(alex).toContainText(vote);
             await expect(alex.getByRole("button")).toHaveCount(0);
         },
     );

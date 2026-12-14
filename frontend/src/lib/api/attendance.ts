@@ -5,10 +5,11 @@ import { loadPublications } from "./mock/publications.ts";
 import {
     attendanceAt,
     earnedGems,
+    giveFeedback,
     updateAttendance,
     type AttendanceAction,
 } from "#lib/attendance.ts";
-import type { Attendance } from "#lib/types.ts";
+import type { Attendance, FeedbackVote } from "#lib/types.ts";
 
 const prefix = "voluntrack.attendance.";
 const key = (userId: string, shiftId: string) => prefix + userId + ":" + shiftId;
@@ -20,7 +21,13 @@ export function readAttendance(shiftId: string, userId: string) {
     return attendanceAt(record, end, Date.now());
 }
 
-export async function recordAttendance(shiftId: string, action: AttendanceAction, target?: string) {
+export type AttendanceCommand = AttendanceAction | { kind: "feedback"; vote: FeedbackVote };
+
+export async function recordAttendance(
+    shiftId: string,
+    action: AttendanceCommand,
+    target?: string,
+) {
     await loadPublications();
     function write() {
         const account = currentAccount();
@@ -45,16 +52,17 @@ export async function recordAttendance(shiftId: string, action: AttendanceAction
         )
             throw new Error("Voluntarul nu este confirmat pentru această tură.");
         const end = shift.endsAt.getTime();
-        const record = updateAttendance(
-            readAttendance(shiftId, userId),
-            action,
-            shift.startsAt.getTime(),
-            end,
-            Date.now(),
-        );
+        const current = readAttendance(shiftId, userId);
+        const record =
+            action.kind === "feedback"
+                ? giveFeedback(current, action.vote, account.id, Date.now())
+                : updateAttendance(current, action, shift.startsAt.getTime(), end, Date.now());
         localStorage.setItem(key(userId, shiftId), JSON.stringify({ record, end }));
         return record;
     }
+    // A racing vote must re-read the record while holding the same lock as checkout.
+    if (action.kind === "feedback" && !navigator.locks)
+        throw new Error("Feedbackul necesită un browser cu Web Locks pe HTTPS sau localhost.");
     return navigator.locks ? navigator.locks.request(prefix + shiftId, write) : write();
 }
 
@@ -62,15 +70,27 @@ export async function balances() {
     await loadPublications();
     const account = currentAccount();
     if (account?.accountType !== "volunteer") return [];
-    const totals = new Map<string, number>();
+    type Entry = { title: string; at: string; attendance: number; feedback: number };
+    const totals = new Map<string, { id: string; name: string; gems: number; entries: Entry[] }>();
     for (const shift of shifts) {
         const record = readAttendance(shift.id, account.id);
-        const amount = record && earnedGems(record);
-        if (!amount) continue;
-        const id = activities[shift.activityId].orgId;
-        totals.set(id, (totals.get(id) ?? 0) + amount);
+        if (!record?.clockedOutAt) continue;
+        const attendance = earnedGems(record);
+        if (!attendance) continue;
+        const feedback = record.feedback?.gems ?? 0;
+        const { orgId: id, title } = activities[shift.activityId];
+        const balance = totals.get(id) ?? {
+            id,
+            name: organisations[id].name,
+            gems: 0,
+            entries: [] as Entry[],
+        };
+        balance.gems += attendance + feedback;
+        balance.entries.push({ title, at: record.clockedOutAt, attendance, feedback });
+        totals.set(id, balance);
     }
-    return Array.from(totals, ([id, gems]) => ({ id, name: organisations[id].name, gems }));
+    for (const balance of totals.values()) balance.entries.sort((a, b) => b.at.localeCompare(a.at));
+    return [...totals.values()];
 }
 
 // Resolve end times on read too, so no running tab is needed for automatic checkout.

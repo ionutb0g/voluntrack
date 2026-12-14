@@ -44,7 +44,7 @@ Organisation accounts enter `/org`.
 
 ## Local demo
 
-The three sample logins use `alex@example.test`, `ioana@example.test` and
+The sample logins use `alex@example.test`, `ioana@example.test`, `mihai@example.test` and
 `office@example.test` with password `voluntrack`. Use fictional details only.
 Registered accounts persist in local storage. Sessions use session storage
 per tab for testing. Django must enforce permissions when integrated.

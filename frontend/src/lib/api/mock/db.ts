@@ -434,7 +434,7 @@ const alex = new Map<string, ApplicationRow>([
 
 const prefix = "voluntrack.applications.";
 const seeds = new Map([["volunteer", alex]]);
-const names = new Map([["volunteer", "Alex Popa"], ["ioana", "Ioana Dumitru"]]);
+const names = new Map([["volunteer", "Alex Popa"], ["ioana", "Ioana Dumitru"], ["mihai", "Mihai Ionescu"]]);
 
 // Expand the mock headcounts into individual applications, including Alex's.
 const firstNames = ["Daria", "Victor", "Elena", "Tudor", "Iulia", "Paul", "Mara", "David", "Ana", "Radu"];

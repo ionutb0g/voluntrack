@@ -9,6 +9,7 @@
         title,
         description,
         label,
+        variant = "destructive",
         required = true,
         nested = false,
         onconfirm,
@@ -17,6 +18,7 @@
         title: string;
         description: string;
         label: string;
+        variant?: "default" | "destructive";
         required?: boolean;
         nested?: boolean;
         onconfirm: () => void;
@@ -38,9 +40,7 @@
     <Button type="button" class="h-11 text-sm" variant="outline" onclick={() => (open = false)}
         >Anulează</Button
     >
-    <Button type="button" class="h-11 text-sm" variant="destructive" onclick={confirmAction}
-        >{label}</Button
-    >
+    <Button type="button" class="h-11 text-sm" {variant} onclick={confirmAction}>{label}</Button>
 {/snippet}
 {#if mobile.current}
     <Root bind:open shouldScaleBackground={false}>

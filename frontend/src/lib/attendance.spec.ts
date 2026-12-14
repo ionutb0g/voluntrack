@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { attendanceAt, earnedGems, updateAttendance } from "./attendance.ts";
+import { giveFeedback, attendanceAt, earnedGems, updateAttendance } from "./attendance.ts";
 import { clockInPhase } from "./clock-in.ts";
 
 const minute = 60000;
@@ -53,4 +53,22 @@ it("allows retry after rejection and bounds edits by the request and validation 
     expect(() => updateAttendance(done, { kind: "edit", start: now }, start, end, now)).toThrow();
     expect(() => updateAttendance(active, { kind: "edit", start: now }, start, end, end)).toThrow();
     expect(earnedGems(attendanceAt(pending, end, end))).toBe(0);
+});
+
+it("accepts only the first feedback after checkout and caps deductions at the attendance award", () => {
+    const active = updateAttendance(request(start), { kind: "validate", start }, start, end, start);
+    expect(() => giveFeedback(active, "positive", "ioana", start)).toThrow();
+    const short = updateAttendance(active, { kind: "finish" }, start, end, start + minute);
+    const negative = giveFeedback(short, "negative", "ioana", end);
+    expect(negative.feedback?.gems).toBe(-1);
+    expect(() => giveFeedback(negative, "positive", "mihai", end)).toThrow();
+    expect(giveFeedback(short, "positive", "mihai", end).feedback?.gems).toBe(10);
+    expect(
+        giveFeedback(
+            { ...short, clockedOutAt: new Date(start + 120 * minute).toISOString() },
+            "negative",
+            "mihai",
+            end,
+        ).feedback?.gems,
+    ).toBe(-10);
 });

@@ -2,8 +2,9 @@
     import { refreshAll } from "$app/navigation";
     import { toast } from "svelte-sonner";
     import type { Attendance } from "#lib/types.ts";
-    import { earnedGems, type AttendanceAction } from "#lib/attendance.ts";
-    import { recordAttendance } from "#lib/api/attendance.ts";
+    import { ThumbsUpIcon, ThumbsDownIcon } from "@lucide/svelte";
+    import { earnedGems, feedbackGems } from "#lib/attendance.ts";
+    import { recordAttendance, type AttendanceCommand } from "#lib/api/attendance.ts";
     import { clock } from "#lib/clock.svelte.ts";
     import { clockLabel, startLabel } from "#lib/format.ts";
     import ConfirmAction from "../ConfirmAction.svelte";
@@ -14,6 +15,7 @@
     import * as Empty from "../ui/empty/index.ts";
     import { Badge } from "../ui/badge/index.ts";
 
+    const votes = ["positive", "negative"] as const;
     type Member = { id: string; name: string; attendance: Attendance | null };
     let {
         shift,
@@ -47,14 +49,14 @@
         );
         open = true;
     }
-    async function apply(member: Member, action: AttendanceAction) {
+    async function apply(member: Member, action: AttendanceCommand) {
         if (busy) return;
         busy = true;
         try {
             await recordAttendance(shift.id, action, member.id);
             open = false;
             await refreshAll();
-            toast.success("Pontaj actualizat.");
+            toast.success(action.kind === "feedback" ? "Feedback salvat." : "Pontaj actualizat.");
         } catch (e) {
             const message = e instanceof Error ? e.message : "Nu am putut salva pontajul.";
             if (open) error = message;
@@ -107,6 +109,50 @@
                     {#if a.clockedOutAt}
                         · {earnedGems(a)} diamante{/if}
                 </p>
+                {#if a.feedback}
+                    <div class="flex items-center gap-2 text-sm font-medium">
+                        {#if a.feedback.vote === "positive"}<ThumbsUpIcon
+                                class="size-4 text-primary"
+                            /> Feedback pozitiv
+                        {:else}<ThumbsDownIcon class="size-4 text-destructive" /> Feedback negativ{/if}
+                        <span class="ml-auto"
+                            >{a.feedback.gems > 0 ? "+" : ""}{a.feedback.gems} diamante</span
+                        >
+                    </div>
+                {:else if a.clockedOutAt && earnedGems(a) > 0}
+                    <div class="flex items-center gap-2">
+                        <span class="mr-auto text-sm text-muted-foreground">Feedback opțional</span>
+                        {#each votes as vote}
+                            {@const amount = feedbackGems(a, vote)}
+                            {@const text =
+                                vote === "positive" ? "Feedback pozitiv" : "Feedback negativ"}
+                            <ConfirmAction
+                                title={text + "?"}
+                                description={`${person.name} va avea ${earnedGems(a) + amount} diamante pentru această tură în loc de ${earnedGems(a)}. Decizia este definitivă pentru toți coordonatorii.`}
+                                label="Confirmă feedbackul"
+                                variant={amount > 0 ? "default" : "destructive"}
+                                onconfirm={() => apply(person, { kind: "feedback", vote })}
+                            >
+                                {#snippet children(ask)}
+                                    <Button
+                                        class="h-11 px-3"
+                                        variant="outline"
+                                        aria-label={text}
+                                        disabled={busy}
+                                        onclick={ask}
+                                    >
+                                        {#if amount > 0}<ThumbsUpIcon
+                                                class="size-4 text-primary"
+                                            />+{amount}
+                                        {:else}<ThumbsDownIcon
+                                                class="size-4 text-destructive"
+                                            />{amount}{/if}
+                                    </Button>
+                                {/snippet}
+                            </ConfirmAction>
+                        {/each}
+                    </div>
+                {/if}
             {:else if a && !a.rejected && !ended}
                 <p class="text-sm text-muted-foreground">
                     Cerere trimisă · {startLabel(a.requestedAt)}

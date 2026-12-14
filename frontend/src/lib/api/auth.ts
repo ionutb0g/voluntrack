@@ -26,6 +26,13 @@ const demoAccounts: Account[] = [
         coordinatorOrganizations: [green],
     },
     {
+        id: "mihai",
+        name: "Mihai Ionescu",
+        email: "mihai@example.test",
+        accountType: "volunteer",
+        coordinatorOrganizations: [green],
+    },
+    {
         id: green.id,
         name: green.name,
         email: "office@example.test",
