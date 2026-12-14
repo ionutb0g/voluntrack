@@ -709,9 +709,18 @@ test("installed app keeps the header and bottom tabs in place on short and long 
     await expect(nav).toHaveCSS("padding-bottom", "34px");
     await expect(header).toHaveCSS("padding-top", "47px");
     async function checkBars() {
+        await expect(header).toHaveCSS("position", "fixed");
+        await expect(nav).toHaveCSS("position", "fixed");
+        await expect(page.locator("body")).toHaveCSS("overflow-y", "hidden");
+        await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
+        await page.evaluate(() => window.scrollTo(0, 100));
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        const content = (await main.boundingBox())!;
         const top = (await header.boundingBox())!;
         const bottom = (await nav.boundingBox())!;
         expect(top.y).toBe(0);
+        expect(content.y).toBeCloseTo(top.height, 0);
+        expect(content.y + content.height).toBeCloseTo(bottom.y, 0);
         expect(bottom.y + bottom.height).toBeCloseTo(page.viewportSize()!.height, 0);
         await expect(main).toHaveCSS("overflow-y", "auto");
         expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(

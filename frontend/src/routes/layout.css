@@ -86,33 +86,27 @@
 	--tabs-h: 2.75rem;
 }
 
-/* In an installed app, keep both safe areas in the layout even on short pages.
-   Only the tab content scrolls. Detail screens and drawers keep their own layout. */
+/* Keep iOS from scrolling the document behind the fixed tab screens. */
 @media (display-mode: standalone) {
-	.tab-shell:has(> nav) {
-		position: absolute;
-		inset: 0;
-		display: grid;
-		height: 100dvh;
-		grid-template: var(--header-h) minmax(0, 1fr) var(--tabbar-h) / minmax(0, 1fr);
+	html:has(.tab-shell > nav),
+	body:has(.tab-shell > nav) {
 		overflow: hidden;
-		background-color: var(--background);
+		overscroll-behavior: none;
+	}
 
-		> header,
-		> nav {
-			position: relative;
-			background-color: var(--background);
-		}
+	body:has(.tab-shell > nav) {
+		position: fixed;
+		inset: 0;
+	}
 
+	.tab-shell:has(> nav) {
+		/* Header, tabs and shortcuts retain their fixed positioning. */
 		> main {
-			width: 100%;
+			position: fixed;
+			inset: var(--header-h) 0 var(--tabbar-h);
 			overflow-y: auto;
 			overscroll-behavior-y: contain;
 			padding-block: 0;
-		}
-
-		> .tab-shortcut {
-			position: absolute;
 		}
 
 		> .shortcut-space {
