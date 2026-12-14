@@ -38,22 +38,32 @@
                                         class="mb-1 text-xs text-muted-foreground"
                                         >{startLabel(entry.at)}</time
                                     >
-                                    <p class="flex justify-between">
-                                        Prezență <span>+{entry.attendance}</span>
-                                    </p>
-                                    {#if entry.feedback}
-                                        <p class="flex justify-between">
-                                            {entry.feedback > 0
-                                                ? "Feedback pozitiv"
-                                                : "Feedback negativ"}<span
-                                                class={entry.feedback > 0
-                                                    ? "text-primary"
-                                                    : "text-destructive"}
-                                                >{entry.feedback > 0
-                                                    ? "+"
-                                                    : ""}{entry.feedback}</span
+                                    {#if entry.kind === "challenge"}
+                                        <p class="flex justify-between gap-2">
+                                            <span class="wrap-anywhere"
+                                                >Provocare · {entry.challenge}</span
+                                            ><span class="font-medium text-primary"
+                                                >+{entry.gems}</span
                                             >
                                         </p>
+                                    {:else}
+                                        <p class="flex justify-between">
+                                            Prezență <span>+{entry.attendance}</span>
+                                        </p>
+                                        {#if entry.feedback}
+                                            <p class="flex justify-between">
+                                                {entry.feedback > 0
+                                                    ? "Feedback pozitiv"
+                                                    : "Feedback negativ"}<span
+                                                    class={entry.feedback > 0
+                                                        ? "text-primary"
+                                                        : "text-destructive"}
+                                                    >{entry.feedback > 0
+                                                        ? "+"
+                                                        : ""}{entry.feedback}</span
+                                                >
+                                            </p>
+                                        {/if}
                                     {/if}
                                 </li>
                             {/each}

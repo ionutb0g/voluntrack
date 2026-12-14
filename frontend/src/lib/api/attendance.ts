@@ -1,10 +1,9 @@
 import { currentAccount } from "./auth.ts";
-import { activities, applicantsFor, organisations, shifts } from "./mock/db.ts";
+import { activities, applicantsFor, shifts } from "./mock/db.ts";
 import { assignedIds } from "./mock/invitations.ts";
 import { loadPublications } from "./mock/publications.ts";
 import {
     attendanceAt,
-    earnedGems,
     giveFeedback,
     updateAttendance,
     type AttendanceAction,
@@ -64,33 +63,6 @@ export async function recordAttendance(
     if (action.kind === "feedback" && !navigator.locks)
         throw new Error("Feedbackul necesită un browser cu Web Locks pe HTTPS sau localhost.");
     return navigator.locks ? navigator.locks.request(prefix + shiftId, write) : write();
-}
-
-export async function balances() {
-    await loadPublications();
-    const account = currentAccount();
-    if (account?.accountType !== "volunteer") return [];
-    type Entry = { title: string; at: string; attendance: number; feedback: number };
-    const totals = new Map<string, { id: string; name: string; gems: number; entries: Entry[] }>();
-    for (const shift of shifts) {
-        const record = readAttendance(shift.id, account.id);
-        if (!record?.clockedOutAt) continue;
-        const attendance = earnedGems(record);
-        if (!attendance) continue;
-        const feedback = record.feedback?.gems ?? 0;
-        const { orgId: id, title } = activities[shift.activityId];
-        const balance = totals.get(id) ?? {
-            id,
-            name: organisations[id].name,
-            gems: 0,
-            entries: [] as Entry[],
-        };
-        balance.gems += attendance + feedback;
-        balance.entries.push({ title, at: record.clockedOutAt, attendance, feedback });
-        totals.set(id, balance);
-    }
-    for (const balance of totals.values()) balance.entries.sort((a, b) => b.at.localeCompare(a.at));
-    return [...totals.values()];
 }
 
 // Resolve end times on read too, so no running tab is needed for automatic checkout.

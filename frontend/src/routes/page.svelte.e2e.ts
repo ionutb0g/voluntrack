@@ -188,6 +188,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await button("Detalii").click();
     await page.getByLabel("Descriere").fill("Pregătim grădina pentru primăvară.");
     await page.getByLabel("Loc de întâlnire").fill("Intrarea dinspre lac");
+    await expect(page.getByLabel("Buget de provocări per voluntar")).toHaveValue("0");
+    await page.getByLabel("Buget de provocări per voluntar").fill("35");
     await save();
     await expect(publish).toBeDisabled();
     await expect(publish).toHaveAccessibleDescription(/coordonator/);
@@ -264,6 +266,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await volunteer.locator("button:has(time)").nth(1).click();
     await expect(volunteer.getByRole("button", { name: "Aplică", exact: true })).toBeDisabled();
     await coordinator.getByRole("link", { name: new RegExp(title) }).click();
+    await coordinator.getByRole("tab", { name: "Provocări" }).click();
+    await expect(coordinator.getByText("35 disponibile")).toBeVisible();
     await coordinator.getByRole("tab", { name: /Ture/ }).click();
     await coordinator.getByRole("tabpanel").getByRole("link").first().click();
     await expect(coordinator.getByText("Alex Popa")).toBeVisible();
@@ -571,3 +575,83 @@ for (const automatic of [true, false]) {
         },
     );
 }
+
+test("activity challenges require attendance and award gems only once", async ({
+    page,
+    context,
+}) => {
+    test.setTimeout(60000);
+    await page.clock.setFixedTime(new Date("2031-02-01T10:00:00"));
+    await signIn(page, "alex@example.test");
+    await expect(page).toHaveURL("/");
+    const manager = await context.newPage();
+    await signIn(manager, "ioana@example.test");
+    await expect(manager).toHaveURL("/");
+    await page.clock.setFixedTime(new Date("2031-02-02T09:05:00"));
+    await page.goto("/activities/5");
+    await page.getByRole("tab", { name: "Provocări" }).click();
+    await manager.goto("/coordinator/green-streets/activities/5?tab=challenges");
+    const button = (name: string) => manager.getByRole("button", { name, exact: true });
+    await button("Adaugă provocare").click();
+    await manager.getByLabel("Titlu").fill("Sortare");
+    await manager.getByLabel("Descriere").fill("Sortează echipamentele");
+    await manager.getByLabel("Diamante", { exact: true }).fill("101");
+    await expect(button("Salvează")).toBeDisabled();
+    await manager.getByLabel("Diamante", { exact: true }).fill("40");
+    await button("Salvează").click();
+    await expect(manager.getByText("60 disponibile")).toBeVisible();
+    await expect(page.getByText("Disponibilă", { exact: true })).toBeVisible();
+    await button("Acordă diamante").click();
+    await expect(manager.getByText(/Nu există încă voluntari/)).toBeVisible();
+    await manager.goto("/coordinator/green-streets/activities/5/shifts/5-1?tab=attendance");
+    await page.getByRole("tab", { name: "Activitate", exact: true }).click();
+    await page.getByRole("button", { name: "Clock in", exact: true }).click();
+    await manager
+        .getByRole("listitem")
+        .filter({ hasText: "Alex Popa" })
+        .getByRole("button", { name: "Validează" })
+        .click();
+    await button("Salvează").click();
+    await expect(manager.getByText("În tură", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Provocări" }).click();
+    await manager.goto("/coordinator/green-streets/activities/5?tab=challenges");
+    await button("Acordă diamante").click();
+    await manager.getByRole("checkbox", { name: "Alex Popa" }).click();
+    await button("Confirmă acordarea").click();
+    await expect(manager.getByText("Finalizări: 1")).toBeVisible();
+    await expect(button("Editează Sortare")).toHaveCount(0);
+    await expect(button("Șterge Sortare")).toHaveCount(0);
+    await expect(page.getByText("Finalizată", { exact: true })).toBeVisible();
+    await button("Acordă diamante").click();
+    await expect(manager.getByText(/Toți voluntarii eligibili/)).toBeVisible();
+    await page.goto("/rewards");
+    await page.reload();
+    await page.getByRole("button", { name: /Green Streets.*40/ }).click();
+    await expect(page.getByText("Provocare · Sortare")).toBeVisible();
+});
+
+test("editing and deleting an unawarded challenge releases its budget", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(page, "ioana@example.test");
+    await expect(page).toHaveURL("/");
+    await page.goto("/coordinator/green-streets/activities/5?tab=challenges");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Adaugă provocare").click();
+    await expect(page.locator('[data-slot="sheet-content"][data-side="right"]')).toBeVisible();
+    await page.getByLabel("Titlu").fill("Curățenie");
+    await page.getByLabel("Descriere").fill("Strânge echipamentul.");
+    await page.getByLabel("Diamante", { exact: true }).fill("100");
+    await button("Salvează").click();
+    await expect(button("Adaugă provocare")).toBeDisabled();
+    await button("Editează Curățenie").click();
+    await page.getByLabel("Diamante", { exact: true }).fill("25");
+    await button("Salvează").click();
+    await expect(page.getByText("75 disponibile")).toBeVisible();
+    await button("Șterge Curățenie").click();
+    await button("Anulează").click();
+    await button("Șterge Curățenie").click();
+    await button("Șterge").click();
+    await expect(page.getByText("100 disponibile")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("100 disponibile")).toBeVisible();
+});
