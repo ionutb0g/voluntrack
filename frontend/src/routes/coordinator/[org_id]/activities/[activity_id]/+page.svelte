@@ -16,8 +16,13 @@
     const tab = $derived(
         requested === "shifts" || requested === "announcements" ? requested : "details",
     );
-    const schedule = $derived(data.schedule.filter((s) => Date.parse(s.endsAt) > clock.now));
-    const pending = $derived(schedule.reduce((sum, s) => sum + s.pendingCount, 0));
+    const schedule = $derived(data.schedule);
+    const pending = $derived(
+        schedule.reduce(
+            (sum, s) => sum + (Date.parse(s.endsAt) > clock.now ? s.pendingCount : 0),
+            0,
+        ),
+    );
 </script>
 
 <svelte:head><title>{activity.title} · Coordonator</title></svelte:head>
@@ -107,10 +112,13 @@
                                 <span class="text-sm text-muted-foreground"
                                     >{durationLabel(shift.startsAt, shift.endsAt)}</span
                                 >
-                                {#if Date.parse(shift.startsAt) <= clock.now}<Badge
+                                {#if Date.parse(shift.endsAt) <= clock.now}<Badge variant="outline"
+                                        >Încheiată</Badge
+                                    >{:else if Date.parse(shift.startsAt) <= clock.now}<Badge
                                         >În desfășurare</Badge
                                     >{/if}
-                                {#if shift.pendingCount}<Badge variant="secondary"
+                                {#if shift.pendingCount && Date.parse(shift.endsAt) > clock.now}<Badge
+                                        variant="secondary"
                                         >{shift.pendingCount}
                                         {shift.pendingCount === 1 ? "cerere" : "cereri"}</Badge
                                     >{/if}

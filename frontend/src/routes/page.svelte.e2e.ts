@@ -419,3 +419,89 @@ test("organisation profile photo persists after saving", async ({ page }) => {
     await page.reload();
     await expect(logo).toHaveAttribute("src", /^data:image/);
 });
+
+test("coordinator validates a clock-in and volunteer earns gems only for worked time", async ({
+    page,
+    context,
+}) => {
+    test.setTimeout(60000);
+    await page.clock.setFixedTime(new Date("2031-02-01T10:00:00"));
+    await signIn(page, "alex@example.test");
+    await expect(page).toHaveURL("/");
+    const manager = await context.newPage();
+    await signIn(manager, "ioana@example.test");
+    await expect(manager).toHaveURL("/");
+    await page.clock.setFixedTime(new Date("2031-02-02T08:55:00"));
+    await manager.goto("/coordinator/green-streets");
+    await page.reload();
+    await manager.getByRole("link", { name: "Prezență" }).click();
+    const alex = manager.getByRole("listitem").filter({ hasText: "Alex Popa" });
+    await expect(alex).toContainText("Nepontat");
+    await page.getByRole("button", { name: /Clock in/ }).click();
+    await expect(page.getByRole("button", { name: "În validare" })).toBeVisible();
+    await alex.getByRole("button", { name: "Respinge" }).click();
+    await manager.getByRole("button", { name: "Respinge pontajul" }).click();
+    await page.getByRole("button", { name: "Reîncearcă pontarea" }).click();
+    await alex.getByRole("button", { name: "Validează" }).click();
+    await expect(manager.getByLabel("Ora de început")).toHaveValue("2031-02-02T09:00");
+    await manager.getByRole("button", { name: "Salvează" }).click();
+    await expect(page.getByRole("button", { name: /În tură/ })).toContainText("00:00");
+    await page.clock.setFixedTime(new Date("2031-02-02T10:40:00"));
+    await alex.getByRole("button", { name: "Editează ora" }).click();
+    await manager.getByLabel("Ora de început").fill("2031-02-02T09:05");
+    await manager.getByRole("button", { name: "Salvează" }).click();
+    const active = page.getByRole("button", { name: /În tură/ });
+    await expect(active).toContainText("1:35:00");
+    await active.click();
+    await page.getByRole("button", { name: "Clock out" }).click();
+    await page.getByRole("button", { name: "Încheie tura" }).click();
+    await expect(alex).toContainText("10 diamante");
+    await page.goto("/rewards");
+    await page.reload();
+    await expect(page.getByRole("main")).toContainText("Green Streets");
+    await expect(page.getByRole("main")).toContainText("10");
+    await manager.reload();
+    await expect(alex).toContainText("Finalizat");
+});
+
+for (const automatic of [true, false]) {
+    test(
+        automatic
+            ? "automatic checkout caps attendance at shift end and marks absences"
+            : "coordinator closes a volunteer's shift early",
+        async ({ page, context }) => {
+            await page.clock.setFixedTime(new Date("2031-02-01T10:00:00"));
+            await signIn(page, "alex@example.test");
+            await expect(page).toHaveURL("/");
+            const manager = await context.newPage();
+            await signIn(manager, "ioana@example.test");
+            await expect(manager).toHaveURL("/");
+            await page.clock.setFixedTime(new Date("2031-02-02T11:25:00"));
+            await manager.goto("/coordinator/green-streets/activities/5/shifts/5-1?tab=attendance");
+            await page.reload();
+            await page.getByRole("button", { name: /Clock in/ }).click();
+            const alex = manager.getByRole("listitem").filter({ hasText: "Alex Popa" });
+            await alex.getByRole("button", { name: "Validează" }).click();
+            await expect(manager.getByLabel("Ora de început")).toHaveValue("2031-02-02T11:25");
+            await manager.getByRole("button", { name: "Salvează" }).click();
+            await expect(alex).toContainText("În tură");
+            await page.goto("/rewards");
+            await expect(page.getByText("Nu ai încă diamante")).toBeVisible();
+            if (automatic) {
+                await page.clock.setFixedTime(new Date("2031-02-02T13:15:00"));
+                await expect(manager.getByText("Absent", { exact: true }).first()).toBeVisible();
+            } else {
+                await page.clock.setFixedTime(new Date("2031-02-02T11:45:00"));
+                await alex.getByRole("button", { name: "Clock out" }).click();
+                await manager.getByRole("button", { name: "Încheie tura" }).click();
+            }
+            await expect(alex).toContainText(automatic ? "10 diamante" : "2 diamante");
+            await expect(page.getByRole("main")).toContainText("Green Streets");
+            await page.reload();
+            await expect(page.getByRole("main")).toContainText(automatic ? "10" : "2");
+            await manager.reload();
+            await expect(alex).toContainText("Finalizat");
+            await expect(alex.getByRole("button")).toHaveCount(0);
+        },
+    );
+}
