@@ -57,7 +57,7 @@
         activity.shifts.length
             ? dateFmt.formatRange(
                   new Date(activity.shifts[0].startsAt),
-                  new Date(activity.shifts.at(-1)!.endsAt),
+                  new Date(Math.max(...activity.shifts.map((s) => Date.parse(s.endsAt)))),
               )
             : null,
     );
@@ -75,11 +75,13 @@
 
 <!-- The activity details: the whole page for non-members, the Activitate tab for members. -->
 {#snippet details()}
-    <img
-        class="w-full aspect-[2] object-cover"
-        src={activity.imageUrl}
-        alt=""
-    />
+    {#if activity.imageUrl}
+        <img
+            class="w-full aspect-[2] object-cover"
+            src={activity.imageUrl}
+            alt=""
+        />
+    {/if}
 
     <div class="px-4 pt-4 flex flex-col gap-8">
         <section class="flex flex-col gap-3">

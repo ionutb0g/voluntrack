@@ -1,0 +1,30 @@
+import { expect, it } from "vite-plus/test";
+import { publishOpportunity, validateOpportunity, type Opportunity } from "./publishing.ts";
+
+const shift = { startsAt: "2027-04-15T06:00:00Z", endsAt: "2027-04-15T07:35:00Z", capacity: 7 };
+const activity: Opportunity = {
+    title: "Grădina comunitară",
+    description: "Plantăm flori.",
+    locationName: "Parcul Central",
+    coordinatorIds: ["ioana"],
+    shifts: [shift],
+};
+
+it("checks organisation access before writing", async () => {
+    await expect(publishOpportunity(activity)).rejects.toThrow("Doar organizațiile");
+});
+
+it("requires a coordinator from the active roster", () => {
+    expect(() => validateOpportunity(activity, ["ana"], 0)).toThrow("coordonator");
+});
+
+it("rejects a shift that already started", () => {
+    expect(() => validateOpportunity(activity, ["ioana"], Date.parse(shift.startsAt))).toThrow(
+        "Tura 1",
+    );
+});
+
+it.each([0, -1, 1.5])("rejects invalid capacity %i even on a later shift", (capacity) => {
+    const input = { ...activity, shifts: [shift, { ...shift, capacity }] };
+    expect(() => validateOpportunity(input, ["ioana"], 0)).toThrow("tura 2");
+});

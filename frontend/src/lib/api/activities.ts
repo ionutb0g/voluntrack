@@ -1,3 +1,4 @@
+import { loadPublications } from "./mock/publications.ts";
 import { shiftGems } from "#lib/gems.ts";
 // Activity API. Mocked for now; each function notes the endpoint it stands in for,
 // so swapping to fetch() later doesn't change any component.
@@ -47,7 +48,7 @@ export function toAttendance(shiftId: string) {
  * (one with free spots), then by their next shift at all.
  */
 export async function getActivities(): Promise<ActivityCard[]> {
-    await delay();
+    await Promise.all([delay(), loadPublications()]);
     const now = Date.now();
     const cards = Object.values(activities).flatMap((a) => {
         const own = shifts
@@ -65,7 +66,7 @@ export async function getActivities(): Promise<ActivityCard[]> {
             organisation: { id: org.id, name: org.name, logoUrl: org.logoUrl },
             likes: organisationProfiles[org.id]?.likes ?? 0,
             startsAt: own[0].startsAt.toISOString(),
-            endsAt: own.at(-1)!.endsAt.toISOString(),
+            endsAt: new Date(Math.max(...own.map((s) => s.endsAt.getTime()))).toISOString(),
             shiftsCount: own.length,
             maxGems: own.reduce((sum, s) => sum + toShift(s).gems, 0),
         };
@@ -98,7 +99,7 @@ export async function getWorkspace(orgId: string) {
 
 /** GET /api/activities/:id/ */
 export async function getActivity(id: string): Promise<ActivityDetail | null> {
-    await delay();
+    await Promise.all([delay(), loadPublications()]);
     const a = activities[id];
     if (!a) return null;
     const org = organisations[a.orgId];

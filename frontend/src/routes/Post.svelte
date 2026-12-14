@@ -39,13 +39,15 @@
     <Card.Root
         class="relative transition-transform has-[a:focus-visible]:ring-3 has-[a:focus-visible]:ring-ring/50 has-[a:active]:scale-[0.99]"
     >
-        <img
-            class="w-full aspect-[2] object-cover"
-            src={activity.imageUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-        />
+        {#if activity.imageUrl}
+            <img
+                class="w-full aspect-[2] object-cover"
+                src={activity.imageUrl}
+                alt=""
+                loading="lazy"
+                decoding="async"
+            />
+        {/if}
         {#if activity.distanceKm !== null}
             <Badge class="absolute top-4 left-4 py-4">
                 <MapPinIcon data-icon="inline-start" class="size-5!" />
