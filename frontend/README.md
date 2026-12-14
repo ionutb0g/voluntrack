@@ -1,8 +1,9 @@
 # Voluntrack frontend
 
-SvelteKit client for volunteers, coordinators and organisations. The Docker image uses
-the browser fixtures. The Django adapter follows the
-[API contract](docs/api/README.md) and [OpenAPI document](docs/api/openapi.yaml).
+SvelteKit client for volunteers, coordinators and organisations. Docker builds
+the static app with the Django API. See [deployment setup](../DEPLOYMENT.md),
+[API documentation](docs/api/README.md), [OpenAPI 3.1](docs/api/openapi.yaml)
+and [Django integration](docs/api/django.md).
 
 ## Developing
 

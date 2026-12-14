@@ -1,6 +1,6 @@
 # Activity challenges
 
-Proposed Django contract. An organisation sets a nonnegative integer
+An organisation sets a nonnegative integer
 `challengeBudget` on an activity draft. Zero disables creation. The budget is
 per volunteer across the entire activity. A budget of 100 and two challenges
 worth 30 and 40 leave 30 available, whether one or fifty people complete them.

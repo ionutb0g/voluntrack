@@ -1,6 +1,6 @@
 # Authentication
 
-Proposed Django contract for the frontend mock. All paths are under `/api/auth/`.
+All paths are under `/api/auth/`.
 Use same-origin session cookies. Fetch `GET csrf/` for `{ "csrfToken": "…" }`
 and send the token as `X-CSRFToken` with POST, PATCH and DELETE requests, including multipart uploads. Refresh it after login or registration.
 

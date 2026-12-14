@@ -3,7 +3,7 @@ WORKDIR /app
 RUN npm install --global pnpm@12.26.0
 COPY . .
 RUN pnpm install --frozen-lockfile
-ENV VITE_API_MODE=mock
+ENV VITE_API_MODE=django
 RUN pnpm run build && test -s build/200.html
 
 FROM nginx:stable-alpine
