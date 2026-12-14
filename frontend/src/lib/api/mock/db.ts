@@ -39,37 +39,31 @@ export const organisations: Record<string, Organisation> = {
         id: "green-streets",
         name: "Green Streets",
         logoUrl: "https://github.com/shadcn.png",
-        gemRatePerHour: 10,
     },
     speranta: {
         id: "speranta",
         name: "Adăpostul Speranța",
         logoUrl: null,
-        gemRatePerHour: 12,
     },
     "masa-comuna": {
         id: "masa-comuna",
         name: "Masa Comună",
         logoUrl: null,
-        gemRatePerHour: 10,
     },
     ludoteca: {
         id: "ludoteca",
         name: "Ludoteca Veselă",
         logoUrl: null,
-        gemRatePerHour: 15,
     },
     "cartea-deschisa": {
         id: "cartea-deschisa",
         name: "Cartea Deschisă",
         logoUrl: null,
-        gemRatePerHour: 12,
     },
     "pasi-impreuna": {
         id: "pasi-impreuna",
         name: "Pași Împreună",
         logoUrl: null,
-        gemRatePerHour: 14,
     },
 };
 

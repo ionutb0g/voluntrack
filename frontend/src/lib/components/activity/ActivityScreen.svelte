@@ -112,7 +112,7 @@
                 </li>
                 <li class="flex items-center gap-2">
                     <GemIcon class="size-4 shrink-0" />
-                    {activity.organisation.gemRatePerHour} diamante / oră · până
+                    1 diamant la 10 minute · până
                     la {maxGems} în total
                 </li>
             </ul>

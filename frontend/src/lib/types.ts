@@ -11,7 +11,6 @@ export type Organisation = {
     id: string;
     name: string;
     logoUrl: string | null;
-    gemRatePerHour: number;
 };
 
 export type Person = {
@@ -32,7 +31,7 @@ export type Shift = {
     endsAt: string;
     capacity: number;
     spotsLeft: number;
-    /** Gems for the full planned length (hours × organisation rate). */
+    /** Gems for the full planned length (rounded up per ten minutes). */
     gems: number;
     myApplication: MyApplication | null;
     /** The volunteer's clock-in / clock-out for this shift, if any. */

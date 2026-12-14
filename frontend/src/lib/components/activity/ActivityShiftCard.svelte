@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { shiftGems } from "#lib/gems.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import { clock } from "#lib/clock.svelte.ts";
     import { clockInPhase, shiftProgress } from "#lib/clock-in.ts";
@@ -35,12 +36,12 @@
     const othersLeft = $derived(
         confirmed.filter((s) => s !== shift && clockInPhase(s, now).phase !== "done").length,
     );
-    /** Gems earned so far at the organisation's rate (credited after validation). */
-    const gemsSoFar = $derived(
-        phase?.phase === "on-shift"
-            ? Math.floor((phase.msOnShift / 36e5) * activity.organisation.gemRatePerHour)
-            : 0,
-    );
+    /** Estimated gems for time worked since the scheduled start. */
+    const gemsSoFar = $derived.by(() => {
+        if (phase?.phase !== "on-shift" || !shift) return 0;
+        const start = Math.max(now - phase.msOnShift, Date.parse(shift.startsAt));
+        return shiftGems(Math.min(now, Date.parse(shift.endsAt)) - start);
+    });
     const endTime = $derived(shift ? intervalLabel(shift.startsAt, shift.endsAt).split("–")[1] : "");
 
     async function act(kind: "in" | "out") {

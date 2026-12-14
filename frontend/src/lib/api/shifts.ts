@@ -19,7 +19,7 @@ function toMyShift(s: ShiftRow): MyShift {
     const a = activities[s.activityId];
     const org = organisations[a.orgId];
     return {
-        shift: toShift(s, org.gemRatePerHour),
+        shift: toShift(s),
         activity: {
             id: a.id,
             title: a.title,

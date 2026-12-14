@@ -1,3 +1,4 @@
+import { shiftGems } from "#lib/gems.ts";
 // Activity API. Mocked for now; each function notes the endpoint it stands in for,
 // so swapping to fetch() later doesn't change any component.
 import { currentAccount } from "./auth.ts";
@@ -16,8 +17,7 @@ import {
 
 const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
-export function toShift(row: ShiftRow, gemRatePerHour: number): Shift {
-    const hours = (row.endsAt.getTime() - row.startsAt.getTime()) / 36e5;
+export function toShift(row: ShiftRow): Shift {
     const app = myApplications.get(row.id);
     return {
         id: row.id,
@@ -25,7 +25,7 @@ export function toShift(row: ShiftRow, gemRatePerHour: number): Shift {
         endsAt: row.endsAt.toISOString(),
         capacity: row.capacity,
         spotsLeft: Math.max(0, row.capacity - row.confirmedCount),
-        gems: Math.round(hours * gemRatePerHour),
+        gems: shiftGems(row.endsAt.getTime() - row.startsAt.getTime()),
         myApplication: app ? { ...app } : null,
         attendance: toAttendance(row.id),
     };
@@ -67,7 +67,7 @@ export async function getActivities(): Promise<ActivityCard[]> {
             startsAt: own[0].startsAt.toISOString(),
             endsAt: own.at(-1)!.endsAt.toISOString(),
             shiftsCount: own.length,
-            maxGems: own.reduce((sum, s) => sum + toShift(s, org.gemRatePerHour).gems, 0),
+            maxGems: own.reduce((sum, s) => sum + toShift(s).gems, 0),
         };
         return [{ card, sortKey: nextOpen.startsAt.getTime() }];
     });
@@ -115,7 +115,7 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         shifts: shifts
             .filter((s) => s.activityId === id)
             .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())
-            .map((s) => toShift(s, org.gemRatePerHour)),
+            .map(toShift),
         unreadUpdates: unreadUpdates[a.id] ?? 0,
     };
 }
