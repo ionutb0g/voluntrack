@@ -1,3 +1,4 @@
+import { challengesFor, eligibleVolunteers } from "#lib/api/challenges.ts";
 import { redirect } from "@sveltejs/kit";
 import { getActivity } from "#lib/api/activities.ts";
 import type { LayoutLoad } from "./$types";
@@ -10,6 +11,8 @@ export const load: LayoutLoad = async ({ params, parent }) => {
     if (!activity?.isCoordinator || activity.organisation.id !== workspace.id) redirect(307, base);
     return {
         activity,
+        challenges: challengesFor(activity.id),
+        eligible: eligibleVolunteers(activity.id),
         schedule: workspace.schedule.filter((s) => s.activityId === activity.id),
         base,
     };

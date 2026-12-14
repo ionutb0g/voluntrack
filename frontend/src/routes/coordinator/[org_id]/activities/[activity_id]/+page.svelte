@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ChallengeManager from "#lib/components/coordinator/ChallengeManager.svelte";
     import * as Empty from "#lib/components/ui/empty/index.ts";
     import { openDetail, backToParent } from "#lib/navigation/coordinator.ts";
     import { page } from "$app/state";
@@ -14,7 +15,9 @@
     const activity = $derived(data.activity);
     const requested = $derived(page.url.searchParams.get("tab"));
     const tab = $derived(
-        requested === "shifts" || requested === "announcements" ? requested : "details",
+        requested === "shifts" || requested === "announcements" || requested === "challenges"
+            ? requested
+            : "details",
     );
     const schedule = $derived(data.schedule);
     const pending = $derived(
@@ -55,6 +58,7 @@
         >
             <Tabs.Trigger value="details">Detalii</Tabs.Trigger>
             <Tabs.Trigger value="announcements">Anunțuri</Tabs.Trigger>
+            <Tabs.Trigger value="challenges">Provocări</Tabs.Trigger>
             <Tabs.Trigger value="shifts"
                 >Ture {#if pending}<Badge aria-label={pending + " cereri în așteptare"}
                         >{pending}</Badge
@@ -65,6 +69,14 @@
     <main
         class="mx-auto max-w-lg px-4 pt-[calc(var(--header-h)+var(--tabs-h))] pb-[calc(env(safe-area-inset-bottom,0px)+2rem)]"
     >
+        <Tabs.Content value="challenges">
+            <ChallengeManager
+                activityId={activity.id}
+                budget={activity.challengeBudget}
+                challenges={data.challenges}
+                eligible={data.eligible}
+            />
+        </Tabs.Content>
         <Tabs.Content value="announcements">
             <Empty.Root class="mt-16 px-4">
                 <Empty.Header>
