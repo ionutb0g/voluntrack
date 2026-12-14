@@ -155,6 +155,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await expect(page.locator("#cover")).toHaveJSProperty("multiple", false);
     await page.locator("#cover").setInputFiles("static/favicon-96x96.png");
     await button("Elimină fotografia").click();
+    await expect(page.getByText("Elimini fotografia?")).toBeVisible();
+    await button("Elimină").click();
     await expect(page.getByAltText("Copertă")).toHaveCount(0);
     await page.locator("#cover").setInputFiles("static/apple-touch-icon.png");
     await expect(page.getByAltText("Copertă")).toBeVisible();
@@ -281,6 +283,10 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await page.getByRole("button", { name: "Salvează" }).click();
     await expect(page.getByRole("heading", { name: "O zi în parc, ediția a doua" })).toBeVisible();
     await page.getByRole("button", { name: "Elimină tura 1" }).click();
+    const confirmation = page.getByRole("alertdialog");
+    await confirmation.getByRole("button", { name: "Anulează" }).click();
+    await page.getByRole("button", { name: "Elimină tura 1" }).click();
+    await confirmation.getByRole("button", { name: "Elimină tura" }).click();
     await expect(page.getByText("Nu ai adăugat nicio tură.")).toBeVisible();
 });
 

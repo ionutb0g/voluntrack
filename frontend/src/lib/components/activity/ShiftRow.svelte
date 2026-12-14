@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { startLabel } from "#lib/format.ts";
     import { applyToShift, withdrawFromShift } from "#lib/api/activities.ts";
     import { Button, buttonVariants } from "#lib/components/ui/button/index.ts";
@@ -47,9 +48,7 @@
     const interval = $derived(`${timeFmt.format(start)}–${timeFmt.format(end)}`);
     // A withdrawn application behaves like no application: the volunteer can apply again.
     const status = $derived(
-        shift.myApplication?.status === "withdrawn"
-            ? null
-            : (shift.myApplication?.status ?? null),
+        shift.myApplication?.status === "withdrawn" ? null : (shift.myApplication?.status ?? null),
     );
     const position = $derived(shift.myApplication?.waitlistPosition);
 
@@ -87,12 +86,9 @@
             await withdrawFromShift(shift.id);
             await onchange();
             open = false;
-            toast(
-                wasWaitlisted
-                    ? "Ai ieșit de pe lista de așteptare"
-                    : "Te-ai retras de la tură",
-                { description: when },
-            );
+            toast(wasWaitlisted ? "Ai ieșit de pe lista de așteptare" : "Te-ai retras de la tură", {
+                description: when,
+            });
         } catch {
             toast.error("Nu am putut anula aplicația", {
                 description: "Încearcă din nou.",
@@ -121,12 +117,7 @@
             {/if}
         </div>
         <div class="flex flex-col items-center gap-0.5 px-2">
-            <span
-                class={[
-                    "inline-flex items-center gap-1.5",
-                    full && "text-destructive",
-                ]}
-            >
+            <span class={["inline-flex items-center gap-1.5", full && "text-destructive"]}>
                 <UsersIcon class="size-3.5 shrink-0" />
                 {full
                     ? "Complet"
@@ -163,10 +154,8 @@
                     <div class="flex items-center justify-between gap-2">
                         <Item.Title class="tabular-nums">
                             <span>
-                                <time datetime={shift.startsAt}
-                                    >{timeFmt.format(start)}</time
-                                >–<time datetime={shift.endsAt}
-                                    >{timeFmt.format(end)}</time
+                                <time datetime={shift.startsAt}>{timeFmt.format(start)}</time>–<time
+                                    datetime={shift.endsAt}>{timeFmt.format(end)}</time
                                 >
                             </span>
                         </Item.Title>
@@ -196,13 +185,12 @@
 
             {#if !readOnly && status === null && shift.conflict}
                 <p class="text-center text-sm">
-                    Nu poți aplica. Tura se suprapune cu „{shift.conflict.title}”
-                    ({startLabel(shift.conflict.startsAt)} – {startLabel(shift.conflict.endsAt)}).
+                    Nu poți aplica. Tura se suprapune cu „{shift.conflict.title}” ({startLabel(
+                        shift.conflict.startsAt,
+                    )} – {startLabel(shift.conflict.endsAt)}).
                 </p>
             {:else if status !== null || full}
-                <div
-                    class="flex flex-col items-center gap-2 text-center text-muted-foreground"
-                >
+                <div class="flex flex-col items-center gap-2 text-center text-muted-foreground">
                     <ShiftStatusBadge application={shift.myApplication} />
                     <p>
                         {#if status === "confirmed"}
@@ -210,8 +198,8 @@
                         {:else if status === "pending"}
                             Ai aplicat. Coordonatorul îți va confirma locul.
                         {:else if status === "waitlisted"}
-                            Ești pe locul #{position} pe lista de așteptare. Te anunțăm
-                            dacă se eliberează un loc.
+                            Ești pe locul #{position} pe lista de așteptare. Te anunțăm dacă se eliberează
+                            un loc.
                         {:else if status === "declined"}
                             Aplicația ta nu a fost acceptată pentru această tură.
                         {:else}
@@ -236,16 +224,30 @@
                     {full ? "Intră pe lista de așteptare" : "Aplică"}
                 </Button>
             {:else if status === "pending" || status === "waitlisted"}
-                <Button
-                    size="lg"
-                    variant="destructive"
-                    class="h-12 text-base"
-                    disabled={busy}
-                    onclick={withdraw}
+                <ConfirmAction
+                    nested
+                    title={status === "pending"
+                        ? "Retragi aplicația?"
+                        : "Ieși de pe lista de așteptare?"}
+                    description={status === "pending"
+                        ? "Coordonatorul nu va mai putea aproba această cerere."
+                        : "Îți vei pierde locul pe lista de așteptare."}
+                    label={status === "pending" ? "Retrage" : "Ieși"}
+                    onconfirm={withdraw}
                 >
-                    {#if busy}<Spinner data-icon="inline-start" />{/if}
-                    {status === "pending" ? "Retrage aplicația" : "Ieși de pe listă"}
-                </Button>
+                    {#snippet children(ask)}
+                        <Button
+                            size="lg"
+                            variant="destructive"
+                            class="h-12 text-base"
+                            disabled={busy}
+                            onclick={ask}
+                        >
+                            {#if busy}<Spinner data-icon="inline-start" />{/if}
+                            {status === "pending" ? "Retrage aplicația" : "Ieși de pe listă"}
+                        </Button>
+                    {/snippet}
+                </ConfirmAction>
             {/if}
             <Drawer.Close
                 class={buttonVariants({

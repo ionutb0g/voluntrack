@@ -1,13 +1,11 @@
 <script lang="ts">
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { shiftGems } from "#lib/gems.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import { clock } from "#lib/clock.svelte.ts";
     import { clockInPhase, shiftProgress } from "#lib/clock-in.ts";
     import { clockLabel, durationLabel, intervalLabel, startLabel } from "#lib/format.ts";
-    import {
-        clockInWithToast,
-        clockOutWithToast,
-    } from "#lib/navigation/clock-in-actions.ts";
+    import { clockInWithToast, clockOutWithToast } from "#lib/navigation/clock-in-actions.ts";
     import type { ActivityDetail } from "#lib/types.ts";
     import { GemIcon, TimerOffIcon } from "@lucide/svelte";
     import TimerRing from "#lib/components/shifts/TimerRing.svelte";
@@ -42,7 +40,9 @@
         const start = Math.max(now - phase.msOnShift, Date.parse(shift.startsAt));
         return shiftGems(Math.min(now, Date.parse(shift.endsAt)) - start);
     });
-    const endTime = $derived(shift ? intervalLabel(shift.startsAt, shift.endsAt).split("–")[1] : "");
+    const endTime = $derived(
+        shift ? intervalLabel(shift.startsAt, shift.endsAt).split("–")[1] : "",
+    );
 
     async function act(kind: "in" | "out") {
         if (!shift) return;
@@ -106,15 +106,25 @@
                 </span>
                 <span class="text-muted-foreground">Clock-in în validare</span>
             </div>
-            <Button
-                variant="destructive"
-                class="h-12 w-full text-base"
-                disabled={busy}
-                onclick={() => act("out")}
+            <ConfirmAction
+                required={now < Date.parse(shift.endsAt)}
+                title="Închei tura mai devreme?"
+                description="Pontajul se va opri acum. Nu vei putea relua această tură."
+                label="Încheie tura"
+                onconfirm={() => act("out")}
             >
-                <TimerOffIcon data-icon="inline-start" />
-                Clock out
-            </Button>
+                {#snippet children(ask)}
+                    <Button
+                        variant="destructive"
+                        class="h-12 w-full text-base"
+                        disabled={busy}
+                        onclick={ask}
+                    >
+                        <TimerOffIcon data-icon="inline-start" />
+                        Clock out
+                    </Button>
+                {/snippet}
+            </ConfirmAction>
         {:else}
             <Button
                 class="h-12 w-full text-base"

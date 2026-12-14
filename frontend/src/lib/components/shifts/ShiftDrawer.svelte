@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import ShiftStatusBadge from "#lib/components/activity/ShiftStatusBadge.svelte";
     import { Button, buttonVariants } from "#lib/components/ui/button/index.ts";
     import * as Drawer from "#lib/components/ui/drawer/index.ts";
@@ -7,23 +8,19 @@
     import { clockInPhase } from "#lib/clock-in.ts";
     import { clockLabel, durationLabel, intervalLabel, startLabel } from "#lib/format.ts";
     import { openActivity } from "#lib/navigation/activity-layer.svelte.ts";
-    import {
-        clockInWithToast,
-        clockOutWithToast,
-    } from "#lib/navigation/clock-in-actions.ts";
+    import { clockInWithToast, clockOutWithToast } from "#lib/navigation/clock-in-actions.ts";
     import type { MyShift } from "#lib/types.ts";
     import { CalendarIcon, ClockIcon, MapPinIcon, TimerIcon, TimerOffIcon } from "@lucide/svelte";
 
     // One of my shifts: details, clock-in / clock-out, and a way to the activity.
-    let {
-        item,
-        open = $bindable(false),
-    }: { item: MyShift | null; open?: boolean } = $props();
+    let { item, open = $bindable(false) }: { item: MyShift | null; open?: boolean } = $props();
 
     let busy = $state(false);
 
     const status = $derived(item?.shift.myApplication?.status);
-    const phase = $derived(item && status === "confirmed" ? clockInPhase(item.shift, clock.now) : null);
+    const phase = $derived(
+        item && status === "confirmed" ? clockInPhase(item.shift, clock.now) : null,
+    );
 
     async function run(action: (item: MyShift) => Promise<void>) {
         if (!item) return;
@@ -90,17 +87,28 @@
 
             <Drawer.Footer class="pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
                 {#if phase?.phase === "on-shift"}
-                    <Button
-                        variant="destructive"
-                        class={bigButton}
-                        disabled={busy}
-                        onclick={() => run((i) => clockOutWithToast(i.shift.id))}
+                    <ConfirmAction
+                        nested
+                        required={clock.now < Date.parse(item.shift.endsAt)}
+                        title="Închei tura mai devreme?"
+                        description="Pontajul se va opri acum. Nu vei putea relua această tură."
+                        label="Încheie tura"
+                        onconfirm={() => run((i) => clockOutWithToast(i.shift.id))}
                     >
-                        {#if busy}<Spinner data-icon="inline-start" />{:else}<TimerOffIcon
-                                data-icon="inline-start"
-                            />{/if}
-                        Clock out
-                    </Button>
+                        {#snippet children(ask)}
+                            <Button
+                                variant="destructive"
+                                class={bigButton}
+                                disabled={busy}
+                                onclick={ask}
+                            >
+                                {#if busy}<Spinner data-icon="inline-start" />{:else}<TimerOffIcon
+                                        data-icon="inline-start"
+                                    />{/if}
+                                Clock out
+                            </Button>
+                        {/snippet}
+                    </ConfirmAction>
                 {:else if phase && phase.phase !== "done"}
                     <Button
                         class={bigButton}

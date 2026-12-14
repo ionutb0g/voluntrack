@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { getLocalTimeZone, today, parseDate, type DateValue } from "@internationalized/date";
     import ShiftDate from "./ShiftDate.svelte";
     import { untrack } from "svelte";
@@ -191,9 +192,19 @@
                     </Field.Label>
                 </div>
                 {#if cover}
-                    <Button variant="ghost" class="text-destructive" onclick={() => (cover = null)}
-                        >Elimină fotografia</Button
+                    <ConfirmAction
+                        nested
+                        title="Elimini fotografia?"
+                        description="Activitatea va rămâne fără copertă după salvare."
+                        label="Elimină"
+                        onconfirm={() => (cover = null)}
                     >
+                        {#snippet children(ask)}
+                            <Button variant="ghost" class="text-destructive" onclick={ask}
+                                >Elimină fotografia</Button
+                            >
+                        {/snippet}
+                    </ConfirmAction>
                 {/if}
             {:else if section === "people"}
                 {#each people as person}

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { goto } from "$app/navigation";
     import { toast } from "svelte-sonner";
     import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon, MapPinIcon } from "@lucide/svelte";
@@ -181,13 +182,25 @@
                                     aria-label={"Editează tura " + (i + 1)}
                                     onclick={() => edit("shift", i)}><PencilIcon /></Button
                                 >
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    disabled={busy}
-                                    aria-label={"Elimină tura " + (i + 1)}
-                                    onclick={() => remove(i)}><Trash2Icon /></Button
+                                <ConfirmAction
+                                    title="Elimini tura?"
+                                    description={startLabel(shift.startsAt) +
+                                        " – " +
+                                        startLabel(shift.endsAt) +
+                                        ". Tura va fi eliminată din ciornă."}
+                                    label="Elimină tura"
+                                    onconfirm={() => remove(i)}
                                 >
+                                    {#snippet children(ask)}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            disabled={busy}
+                                            aria-label={"Elimină tura " + (i + 1)}
+                                            onclick={ask}><Trash2Icon /></Button
+                                        >
+                                    {/snippet}
+                                </ConfirmAction>
                             </div>
                         {/if}
                     </div>
