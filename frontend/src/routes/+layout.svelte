@@ -75,7 +75,7 @@
 </svelte:head>
 
 <div
-	class="contents"
+	class="tab-shell contents"
 	inert={covered}
 	data-covered={covered ? "" : undefined}
 	data-instant={layer.instant ? "" : undefined}
@@ -86,7 +86,7 @@
 		{#if data.nextShift}
 			<ClockInFab item={data.nextShift} />
 			<!-- Extra scroll room so the button never covers the end of a list. -->
-			<div class="h-20" aria-hidden="true"></div>
+			<div class="shortcut-space h-20" aria-hidden="true"></div>
 		{/if}
 	{/if}
 </div>
