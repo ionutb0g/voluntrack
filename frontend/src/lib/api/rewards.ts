@@ -5,7 +5,7 @@ import { readAttendance } from "./attendance.ts";
 import { challengesFor } from "./challenges.ts";
 import { earnedGems } from "#lib/attendance.ts";
 
-type Entry = { title: string; at: string } & (
+export type Entry = { title: string; at: string } & (
     | { kind: "shift"; attendance: number; feedback: number }
     | { kind: "challenge"; challenge: string; gems: number }
 );
