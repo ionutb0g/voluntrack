@@ -223,3 +223,15 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await page.getByRole("button", { name: "Elimină tura 1" }).click();
     await expect(page.getByText("Nu ai adăugat nicio tură.")).toBeVisible();
 });
+
+test("conflicts block other activities but allow adjacent shifts", async ({ page }) => {
+    await signIn(page, "alex@example.test");
+    await expect(page).toHaveURL("/");
+    await page.goto("/activities/4");
+    await page.locator("button:has(time)").first().click();
+    await expect(page.getByRole("dialog")).toContainText("Plimbări cu câinii de la adăpost");
+    await expect(page.getByRole("button", { name: "Aplică", exact: true })).toBeDisabled();
+    await page.goto("/activities/5");
+    await page.locator("button:has(time)").nth(1).click();
+    await expect(page.getByRole("button", { name: "Aplică", exact: true })).toBeEnabled();
+});

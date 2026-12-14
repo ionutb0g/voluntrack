@@ -1,3 +1,4 @@
+import { activeApplication, conflictingShift } from "./conflicts.ts";
 import { loadPublications } from "./mock/publications.ts";
 import { shiftGems } from "#lib/gems.ts";
 // Activity API. Mocked for now; each function notes the endpoint it stands in for,
@@ -20,6 +21,7 @@ const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 export function toShift(row: ShiftRow): Shift {
     const app = myApplications.get(row.id);
+    const conflict = conflictingShift(row, shifts, myApplications);
     return {
         id: row.id,
         startsAt: row.startsAt.toISOString(),
@@ -27,6 +29,13 @@ export function toShift(row: ShiftRow): Shift {
         capacity: row.capacity,
         spotsLeft: Math.max(0, row.capacity - row.confirmedCount),
         gems: shiftGems(row.endsAt.getTime() - row.startsAt.getTime()),
+        conflict: conflict
+            ? {
+                  title: activities[conflict.activityId].title,
+                  startsAt: conflict.startsAt.toISOString(),
+                  endsAt: conflict.endsAt.toISOString(),
+              }
+            : null,
         myApplication: app ? { ...app } : null,
         attendance: toAttendance(row.id),
     };
@@ -68,7 +77,10 @@ export async function getActivities(): Promise<ActivityCard[]> {
             startsAt: own[0].startsAt.toISOString(),
             endsAt: new Date(Math.max(...own.map((s) => s.endsAt.getTime()))).toISOString(),
             shiftsCount: own.length,
-            maxGems: own.reduce((sum, s) => sum + toShift(s).gems, 0),
+            maxGems: own.reduce(
+                (sum, s) => sum + shiftGems(s.endsAt.getTime() - s.startsAt.getTime()),
+                0,
+            ),
         };
         return [{ card, sortKey: nextOpen.startsAt.getTime() }];
     });
@@ -131,6 +143,12 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
     if (activities[row.activityId].coordinatorIds.includes(account.id)) {
         throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
     }
+    if (activeApplication(myApplications.get(row.id)?.status)) {
+        throw new Error("Ai aplicat deja la această tură.");
+    }
+    const conflict = conflictingShift(row, shifts, myApplications);
+    if (conflict)
+        throw new Error(`Tura se suprapune cu „${activities[conflict.activityId].title}”.`);
     const full = row.confirmedCount >= row.capacity;
     const app: MyApplication = full
         ? { status: "waitlisted", waitlistPosition: ++row.waitlistCount }

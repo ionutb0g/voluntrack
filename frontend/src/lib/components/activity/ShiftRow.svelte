@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { startLabel } from "#lib/format.ts";
     import { applyToShift, withdrawFromShift } from "#lib/api/activities.ts";
     import { Button, buttonVariants } from "#lib/components/ui/button/index.ts";
     import * as Drawer from "#lib/components/ui/drawer/index.ts";
@@ -70,9 +71,9 @@
                     description: `${when}. Te anunțăm când ești confirmat.`,
                 });
             }
-        } catch {
+        } catch (error) {
             toast.error("Nu am putut trimite aplicația", {
-                description: "Încearcă din nou.",
+                description: error instanceof Error ? error.message : "Încearcă din nou.",
             });
         } finally {
             busy = false;
@@ -172,6 +173,9 @@
                         <ShiftStatusBadge application={shift.myApplication} />
                     </div>
                     {@render stats(false)}
+                    {#if !readOnly && status === null && shift.conflict}
+                        <span class="text-sm text-destructive">Suprapunere cu altă tură</span>
+                    {/if}
                 </Item.Content>
             </button>
         {/snippet}
@@ -190,7 +194,12 @@
         <div class="flex flex-col gap-3 px-4">
             {@render stats(true)}
 
-            {#if status !== null || full}
+            {#if !readOnly && status === null && shift.conflict}
+                <p class="text-center text-sm">
+                    Nu poți aplica. Tura se suprapune cu „{shift.conflict.title}”
+                    ({startLabel(shift.conflict.startsAt)} – {startLabel(shift.conflict.endsAt)}).
+                </p>
+            {:else if status !== null || full}
                 <div
                     class="flex flex-col items-center gap-2 text-center text-muted-foreground"
                 >
@@ -220,7 +229,7 @@
                 <Button
                     size="lg"
                     class="h-12 text-base"
-                    disabled={busy}
+                    disabled={busy || !!shift.conflict}
                     onclick={apply}
                 >
                     {#if busy}<Spinner data-icon="inline-start" />{/if}

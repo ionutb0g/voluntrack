@@ -34,6 +34,7 @@ export type Shift = {
     /** Gems for the full planned length (rounded up per ten minutes). */
     gems: number;
     myApplication: MyApplication | null;
+    conflict: { title: string; startsAt: string; endsAt: string } | null;
     /** The volunteer's clock-in / clock-out for this shift, if any. */
     attendance: Attendance | null;
 };
