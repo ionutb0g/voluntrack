@@ -122,6 +122,7 @@
         busy = true;
         try {
             saved(await updateDraft(original, changes()));
+            open = false;
         } catch (e) {
             error = publicationMessage(e);
             busy = false;
@@ -131,13 +132,10 @@
 
 <EditorOverlay
     editor
-    bind:open={
-        () => open,
-        (v) => {
-            open = v;
-            if (!v) close();
-        }
-    }
+    bind:open
+    onOpenChangeComplete={(isOpen) => {
+        if (!isOpen) close();
+    }}
     title={label}
     description={sections[section][1]}
 >
@@ -278,8 +276,11 @@
             {/if}
             {#if error}<Field.Error>{error}</Field.Error>{/if}
             <div class="sticky bottom-0 flex justify-end gap-3 bg-popover py-2">
-                <Button variant="outline" class="h-11 text-sm" disabled={busy} onclick={close}
-                    >Anulează</Button
+                <Button
+                    variant="outline"
+                    class="h-11 text-sm"
+                    disabled={busy}
+                    onclick={() => (open = false)}>Anulează</Button
                 >
                 <Button
                     type="submit"

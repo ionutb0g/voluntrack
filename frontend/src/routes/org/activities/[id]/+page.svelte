@@ -53,7 +53,6 @@
     }
     function saved(next: Draft) {
         draft = next;
-        section = undefined;
         error = "";
     }
     async function remove(i: number) {

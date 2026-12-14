@@ -10,9 +10,11 @@
         title,
         description,
         editor = false,
+        onOpenChangeComplete,
         children,
     }: {
         editor?: boolean;
+        onOpenChangeComplete?: (open: boolean) => void;
         open: boolean;
         title: string;
         description: string;
@@ -21,7 +23,7 @@
 </script>
 
 {#if mobile.current}
-    <Drawer.Root bind:open shouldScaleBackground={false}>
+    <Drawer.Root bind:open {onOpenChangeComplete} shouldScaleBackground={false}>
         <Drawer.Content>
             <Drawer.Header>
                 <Drawer.Title class="text-lg font-bold">{title}</Drawer.Title>
@@ -33,7 +35,7 @@
         </Drawer.Content>
     </Drawer.Root>
 {:else if editor}
-    <Sheet.Root bind:open>
+    <Sheet.Root bind:open {onOpenChangeComplete}>
         <Sheet.Content side="right" class="overflow-y-auto data-[side=right]:sm:max-w-md">
             <Sheet.Header class="border-b p-6 pr-14">
                 <Sheet.Title class="text-lg font-bold">{title}</Sheet.Title>
@@ -43,7 +45,7 @@
         </Sheet.Content>
     </Sheet.Root>
 {:else}
-    <Dialog.Root bind:open>
+    <Dialog.Root bind:open {onOpenChangeComplete}>
         <Dialog.Content class="max-h-[90dvh] overflow-y-auto p-6 sm:max-w-md">
             <Dialog.Header>
                 <Dialog.Title class="text-lg font-bold">{title}</Dialog.Title>
