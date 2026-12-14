@@ -5,7 +5,7 @@
     import { inviteCoordinator, InvitationError } from "#lib/api/invitations.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import { Input } from "#lib/components/ui/input/index.ts";
-    import * as Drawer from "#lib/components/ui/drawer/index.ts";
+    import EditorOverlay from "#lib/components/org/EditorOverlay.svelte";
     import * as Field from "#lib/components/ui/field/index.ts";
     import OrgHeader from "#lib/components/org/OrgHeader.svelte";
     import * as Item from "#lib/components/ui/item/index.ts";
@@ -76,35 +76,28 @@
         </Item.Group>
     </section>
 {/if}
-<Drawer.Root bind:open shouldScaleBackground={false}>
-    <Drawer.Content>
-        <form
-            class="mx-auto w-full max-w-md px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]"
-            onsubmit={invite}
+<EditorOverlay
+    bind:open
+    title="Invită un coordonator"
+    description="Voluntarul poate accepta invitația din profilul său."
+>
+    <form onsubmit={invite}>
+        <Field.Field>
+            <Field.Label for="invite-email">E-mail</Field.Label>
+            <Input
+                id="invite-email"
+                class="h-11 px-3 text-base"
+                type="email"
+                required
+                autocomplete="off"
+                placeholder="nume@exemplu.ro"
+                bind:value={email}
+                oninput={() => (error = "")}
+            />
+            {#if error}<Field.Error>{error}</Field.Error>{/if}
+        </Field.Field>
+        <Button class="mt-5 h-11 w-full text-sm" type="submit" disabled={busy || !email.trim()}
+            >Trimite invitația</Button
         >
-            <Drawer.Header class="px-0">
-                <Drawer.Title class="text-lg font-bold">Invită un coordonator</Drawer.Title>
-                <Drawer.Description
-                    >Voluntarul poate accepta invitația din profilul său.</Drawer.Description
-                >
-            </Drawer.Header>
-            <Field.Field>
-                <Field.Label for="invite-email">E-mail</Field.Label>
-                <Input
-                    id="invite-email"
-                    class="h-11 px-3 text-base"
-                    type="email"
-                    required
-                    autocomplete="off"
-                    placeholder="nume@exemplu.ro"
-                    bind:value={email}
-                    oninput={() => (error = "")}
-                />
-                {#if error}<Field.Error>{error}</Field.Error>{/if}
-            </Field.Field>
-            <Button class="mt-5 h-11 w-full text-sm" type="submit" disabled={busy || !email.trim()}
-                >Trimite invitația</Button
-            >
-        </form>
-    </Drawer.Content>
-</Drawer.Root>
+    </form>
+</EditorOverlay>

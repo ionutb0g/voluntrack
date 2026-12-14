@@ -132,7 +132,7 @@
 </script>
 
 <EditorOverlay
-    editor
+    desktop="sheet"
     bind:open
     onOpenChangeComplete={(isOpen) => {
         if (!isOpen) close();

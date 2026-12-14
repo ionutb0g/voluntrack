@@ -310,13 +310,16 @@ test("coordinator invitation requires volunteer acceptance", async ({ page, cont
     const send = page.getByRole("button", { name: "Trimite invitația" });
     const email = page.getByLabel("E-mail");
     await invite.click();
+    await expect(page.locator('[data-slot="drawer-content"] #invite-email')).toBeVisible();
     await email.fill("ioana@example.test");
     await send.click();
     await expect(page.getByText("Acest voluntar este deja coordonator.")).toBeVisible();
     await email.fill("Alex@example.test");
     await send.click();
     await expect(page.getByText("alex@example.test")).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
     await invite.click();
+    await expect(page.locator('[data-slot="dialog-content"] #invite-email')).toBeVisible();
     await email.fill("alex@example.test");
     await send.click();
     await expect(page.getByText("Există deja o invitație în așteptare.")).toBeVisible();

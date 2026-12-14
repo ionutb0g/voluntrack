@@ -9,11 +9,11 @@
         open = $bindable(false),
         title,
         description,
-        editor = false,
+        desktop = "dialog",
         onOpenChangeComplete,
         children,
     }: {
-        editor?: boolean;
+        desktop?: "dialog" | "sheet";
         onOpenChangeComplete?: (open: boolean) => void;
         open: boolean;
         title: string;
@@ -34,7 +34,7 @@
             </div>
         </Drawer.Content>
     </Drawer.Root>
-{:else if editor}
+{:else if desktop === "sheet"}
     <Sheet.Root bind:open {onOpenChangeComplete}>
         <Sheet.Content side="right" class="overflow-y-auto data-[side=right]:sm:max-w-md">
             <Sheet.Header class="border-b p-6 pr-14">
