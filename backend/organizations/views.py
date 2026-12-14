@@ -189,3 +189,55 @@ def organization_member_detail(request, org_id: int, member_id: int):
         member.save()
 
     return JsonResponse(_serialize_member(member))
+@require_auth
+@require_http_methods(["POST"])
+def review_organization_view(request, org_id: int):
+    if not is_platform_admin(request.user):
+        return JsonResponse({"error": "Only platform administrators can review organizations"}, status=403)
+
+    org = get_object_or_404(Organization, pk=org_id)
+    data = _parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    decision = data.get("approval_status")
+    if decision not in (Organization.ApprovalStatus.APPROVED, Organization.ApprovalStatus.REJECTED):
+        return JsonResponse({"error": "approval_status must be 'approved' or 'rejected'"}, status=400)
+
+    with transaction.atomic():
+        org.approval_status = decision
+        org.is_active = (decision == Organization.ApprovalStatus.APPROVED)
+        org.save(update_fields=["approval_status", "is_active"])
+        if org.is_active and org.contact_email:
+            creator = User.objects.filter(email__iexact=org.contact_email).first()
+            if creator:
+                OrganizationMember.objects.get_or_create(
+                    organization=org,
+                    user=creator,
+                    defaults={"role": OrganizationMember.Role.ORGANIZER, "is_active": True},
+                )
+
+    return JsonResponse(_serialize_org(org))
+
+
+@require_auth
+@require_http_methods(["GET"])
+def my_memberships_view(request):
+    memberships = OrganizationMember.objects.select_related("organization").filter(
+        user=request.user,
+        is_active=True,
+    )
+    return JsonResponse(
+        {
+            "memberships": [
+                {
+                    "id": m.id,
+                    "organization_id": m.organization_id,
+                    "organization_name": m.organization.name,
+                    "role": m.role,
+                    "joined_at": m.joined_at.isoformat(),
+                }
+                for m in memberships
+            ]
+        }
+    )

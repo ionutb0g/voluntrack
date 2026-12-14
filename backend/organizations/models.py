@@ -71,3 +71,13 @@ class VolunteerRestriction(models.Model):
 
     def __str__(self):
         return f"Restriction on {self.volunteer} in {self.organization}"
+class ApprovalStatus(models.TextChoices):
+    PENDING = "pending", "Pending"
+    APPROVED = "approved", "Approved"
+    REJECTED = "rejected", "Rejected"
+
+approval_status = models.CharField(
+    max_length=20,
+    choices=ApprovalStatus.choices,
+    default=ApprovalStatus.PENDING,
+)

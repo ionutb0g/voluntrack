@@ -388,3 +388,25 @@ class UserNotification(models.Model):
 
     def __str__(self):
         return f"Notification #{self.id} -> {self.user}"
+class TimeEntryCorrection(models.Model):
+    time_entry = models.ForeignKey(
+        TimeEntry,
+        on_delete=models.CASCADE,
+        related_name="corrections",
+    )
+    corrected_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="time_entry_corrections",
+    )
+    previous_minutes = models.PositiveIntegerField(null=True, blank=True)
+    new_minutes = models.PositiveIntegerField(null=True, blank=True)
+    previous_status = models.CharField(max_length=20)
+    new_status = models.CharField(max_length=20)
+    reason = models.TextField(blank=True, default="")
+    corrected_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-corrected_at"]

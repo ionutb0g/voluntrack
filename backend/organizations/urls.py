@@ -10,4 +10,6 @@ urlpatterns = [
         views.organization_member_detail,
         name="org-member-detail",
     ),
+    path("my/memberships/", views.my_memberships_view, name="my-memberships"),
+    path("<int:org_id>/review/", views.review_organization_view, name="org-review"),
 ]
