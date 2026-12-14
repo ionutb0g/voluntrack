@@ -45,3 +45,12 @@ conflicting activity title, startsAt and endsAt. Recheck on submission.
 - `POST /api/me/coordinator-invitations/{org_id}/accept/` accepts only the caller's invitation. Atomically activate membership and clear the pending invitation. Include the organisation in the volunteer's workspaces and the volunteer in the organisation's coordinator roster. Activity assignments remain separate.
 
 The browser mock shares invitations between tabs on the same origin. It does not send email.
+
+## Organisation administration
+
+These proposed endpoints use the organisation from the signed-in session.
+
+- `DELETE /api/org/coordinator-invitations/{volunteer_id}/` revokes a pending invitation. Reject an already accepted invitation without altering the membership.
+- `DELETE /api/org/coordinators/{volunteer_id}/` ends membership and removes assignments for this organisation. Preserve the volunteer account. Return 409 if any activity with an active or upcoming shift would lose its last coordinator.
+- `GET /api/org/profile/` returns the organisation name, email, city, founding year, description and logo URL.
+- `PATCH /api/org/profile/` accepts a multipart logo upload (JPEG, PNG or WebP up to 5 MB). Return the updated profile. The mock stores a square, centre-cropped image locally.
