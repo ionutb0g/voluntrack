@@ -11,9 +11,11 @@
 
     let {
         shift,
+        readOnly,
         onchange,
     }: {
         shift: Shift;
+        readOnly: boolean;
         /** Called after apply/withdraw so the owner can refetch the activity. */
         onchange: () => Promise<unknown> | void;
     } = $props();
@@ -212,7 +214,9 @@
         </div>
 
         <Drawer.Footer class="pb-[calc(env(safe-area-inset-bottom,0px)+1rem)]">
-            {#if status === null}
+            {#if readOnly}
+                <p class="text-center text-sm">Coordonezi această activitate.</p>
+            {:else if status === null}
                 <Button
                     size="lg"
                     class="h-12 text-base"

@@ -1,5 +1,6 @@
 // Activity API. Mocked for now; each function notes the endpoint it stands in for,
 // so swapping to fetch() later doesn't change any component.
+import { currentAccount } from "./auth.ts";
 import type { ActivityCard, ActivityDetail, MyApplication, Shift } from "#lib/types.ts";
 import {
     activities,
@@ -73,6 +74,28 @@ export async function getActivities(): Promise<ActivityCard[]> {
     return cards.sort((x, y) => x.sortKey - y.sortKey).map((c) => c.card);
 }
 
+/** GET /api/organisations/:id/activities/ — only assigned activities for coordinators. */
+export async function getWorkspace(orgId: string) {
+    const account = currentAccount();
+    if (!account) return null;
+    const owner = account.accountType === "organisation";
+    if (
+        owner
+            ? account.organisationId !== orgId
+            : !account.coordinatorOrganizations.some((org) => org.id === orgId)
+    )
+        return null;
+    const cards = await getActivities();
+    return {
+        name: organisations[orgId].name,
+        activities: cards.filter(
+            (card) =>
+                card.organisation.id === orgId &&
+                (owner || activities[card.id].coordinatorIds.includes(account.id)),
+        ),
+    };
+}
+
 /** GET /api/activities/:id/ */
 export async function getActivity(id: string): Promise<ActivityDetail | null> {
     await delay();
@@ -87,6 +110,7 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         locationName: a.locationName,
         distanceKm: a.distanceKm,
         organisation: { ...org },
+        isCoordinator: a.coordinatorIds.includes(currentAccount()?.id ?? ""),
         coordinators: a.coordinatorIds.map((pid) => ({ ...people[pid] })),
         shifts: shifts
             .filter((s) => s.activityId === id)
@@ -98,9 +122,13 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
 
 /** POST /api/shifts/:id/apply/ — full shifts put the volunteer on the waitlist. */
 export async function applyToShift(shiftId: string): Promise<MyApplication> {
-    // await delay(400);
+    const account = currentAccount();
+    if (account?.accountType !== "volunteer") throw new Error("Ai nevoie de un cont de voluntar.");
     const row = shifts.find((s) => s.id === shiftId);
     if (!row) throw new Error("Shift not found");
+    if (activities[row.activityId].coordinatorIds.includes(account.id)) {
+        throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
+    }
     const full = row.confirmedCount >= row.capacity;
     const app: MyApplication = full
         ? { status: "waitlisted", waitlistPosition: ++row.waitlistCount }

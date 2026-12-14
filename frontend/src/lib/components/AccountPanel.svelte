@@ -1,8 +1,10 @@
 <script lang="ts">
-    import { LogOutIcon } from "@lucide/svelte";
+    import { initials } from "#lib/format.ts";
+    import type { Snippet } from "svelte";
+    import { ChevronRightIcon, LogOutIcon } from "@lucide/svelte";
     import { logout, type Account } from "#lib/api/auth.ts";
     import { Button } from "./ui/button/index.ts";
-    let { account }: { account: Account } = $props();
+    let { account, children }: { account: Account; children?: Snippet } = $props();
 </script>
 
 <header
@@ -18,16 +20,25 @@
             aria-hidden="true"
             class="mb-3 grid size-20 place-items-center rounded-full bg-primary/10 text-2xl font-bold text-primary"
         >
-            {account.name
-                .split(/\s+/)
-                .slice(0, 2)
-                .map((part) => part[0])
-                .join("")
-                .toUpperCase()}
+            {initials(account.name)}
         </span>
         <h2 class="max-w-full text-2xl font-black wrap-anywhere">{account.name}</h2>
         <p class="max-w-full wrap-anywhere text-muted-foreground">{account.email}</p>
     </section>
+    {#if account.accountType === "volunteer" && account.coordinatorOrganizations.length}
+        <section class="mb-8 grid gap-3">
+            <h2 class="text-lg font-bold">Spații de coordonare</h2>
+            {#each account.coordinatorOrganizations as org (org.id)}
+                <a
+                    class="flex items-center justify-between rounded-xl border p-4 font-semibold"
+                    href="/coordinator/{org.id}"
+                >
+                    {org.name}<ChevronRightIcon class="size-5 text-muted-foreground" />
+                </a>
+            {/each}
+        </section>
+    {/if}
+    {@render children?.()}
     <Button
         class="h-12 w-full"
         variant="outline"

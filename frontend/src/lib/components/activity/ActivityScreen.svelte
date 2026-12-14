@@ -127,6 +127,12 @@
 
         <section class="flex flex-col gap-4">
             <h2 class="text-lg font-bold">Ture</h2>
+            {#if activity.isCoordinator}
+                <div class="rounded-xl bg-muted p-4 text-sm">
+                    <p>Coordonezi această activitate și nu te poți înscrie ca voluntar.</p>
+                    <a class="mt-2 inline-block font-semibold text-primary" href="/coordinator/{activity.organisation.id}">Deschide spațiul de coordonare →</a>
+                </div>
+            {/if}
             {#each days as day (day.date.toDateString())}
                 <div class="flex flex-col gap-2">
                     <h3
@@ -140,7 +146,7 @@
                         class="flex flex-col overflow-hidden rounded-lg border"
                     >
                         {#each day.shifts as shift (shift.id)}
-                            <ShiftRow {shift} {onchange} />
+                            <ShiftRow readOnly={activity.isCoordinator} {shift} {onchange} />
                         {/each}
                     </div>
                 </div>

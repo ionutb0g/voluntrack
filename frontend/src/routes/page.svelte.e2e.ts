@@ -14,6 +14,7 @@ test("volunteer and organisation sessions stay separate across tabs", async ({ p
     const org = await context.newPage();
     await demo(org, "Organizație");
     await expect(org).toHaveURL("/org");
+    await expect(org.getByRole("article")).toHaveCount(3);
     await org.goto("/profile");
     await expect(org.getByText("office@example.test")).toBeVisible();
     await page.goto("/shifts");
@@ -59,4 +60,30 @@ test("registration, logout, duplicate email and sign-in", async ({ page }) => {
     await page.getByLabel("Parolă", { exact: true }).fill("example123");
     await page.getByRole("button", { name: "Intră în cont" }).click();
     await expect(page).toHaveURL("/");
+});
+
+test("coordinators only manage assigned activities and can still volunteer elsewhere", async ({
+    page,
+}) => {
+    await demo(page, "Coordonator");
+    await page.getByRole("link", { name: "Profil" }).click();
+    await page.getByRole("link", { name: "Green Streets" }).click();
+    await expect(page).toHaveURL("/coordinator/green-streets");
+    await expect(page.getByRole("article")).toHaveCount(2);
+    await expect(page.getByText("Plantăm copaci în Parcul Titan")).toBeVisible();
+    await page.getByRole("link", { name: "Profil de voluntar" }).click();
+    await expect(page).toHaveURL("/profile");
+    await page.goto("/coordinator/speranta");
+    await expect(page).toHaveURL("/profile");
+    await page.goto("/activities/2");
+    await expect(page.getByText("Coordonezi această activitate", { exact: false })).toBeVisible();
+    await page.locator("button:has(time)").first().click();
+    await expect(page.getByRole("dialog")).toContainText("Coordonezi această activitate");
+    await expect(page.getByRole("button", { name: /Aplică|Intră pe lista/ })).toHaveCount(0);
+    await page.goto("/activities/10");
+    await page.locator("button:has(time)").first().click();
+    await page.getByRole("button", { name: "Intră pe lista de așteptare" }).click();
+    await expect(
+        page.getByText(/Ești pe locul|Ai intrat pe lista|Pe lista de așteptare/i).first(),
+    ).toBeVisible();
 });

@@ -48,6 +48,7 @@ export type ActivityDetail = {
     /** Distance from the volunteer, computed server-side; null without location. */
     distanceKm: number | null;
     organisation: Organisation;
+    isCoordinator: boolean;
     coordinators: Person[];
     shifts: Shift[];
     /** Unread announcements, for the current volunteer. */
