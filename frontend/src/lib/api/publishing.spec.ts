@@ -29,3 +29,13 @@ it.each([0, -1, 1.5])("rejects invalid capacity %i even on a later shift", (capa
     const input = { ...activity, shifts: [shift, { ...shift, capacity }] };
     expect(() => validateOpportunity(input, ["ioana"], 0)).toThrow("tura 2");
 });
+
+it("allows the following calendar day across a month boundary but rejects later dates", () => {
+    const startsAt = new Date(2027, 0, 31, 22).toISOString();
+    function validate(end: Date) {
+        const shifts = [{ ...shift, startsAt, endsAt: end.toISOString() }];
+        validateOpportunity({ ...activity, shifts }, ["ioana"], 0);
+    }
+    expect(() => validate(new Date(2027, 1, 1, 23, 59))).not.toThrow();
+    expect(() => validate(new Date(2027, 1, 2, 0))).toThrow("a doua zi");
+});

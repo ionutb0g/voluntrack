@@ -55,6 +55,15 @@ function validateSections(input: Opportunity, roster: string[], now: number, pre
                 `Tura ${index + 1} trebuie să înceapă în viitor și să se termine după ora de început.`,
             );
         }
+        // Calendar days in the editor's local time, including daylight-saving changes.
+        const limit = new Date(start);
+        limit.setHours(0, 0, 0, 0);
+        limit.setDate(limit.getDate() + 2);
+        if (end >= limit.getTime()) {
+            throw new PublicationError(
+                `Tura ${index + 1} trebuie să se termine în aceeași zi sau a doua zi.`,
+            );
+        }
         if (!Number.isSafeInteger(shift.capacity) || shift.capacity < 1) {
             throw new PublicationError(`Verifică numărul de locuri pentru tura ${index + 1}.`);
         }

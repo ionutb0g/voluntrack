@@ -11,12 +11,16 @@
         label,
         value,
         minValue,
+        maxValue,
+        disabled = false,
         existing,
         select,
     }: {
         label: string;
         value: DateValue | undefined;
         minValue: DateValue;
+        maxValue?: DateValue;
+        disabled?: boolean;
         existing: Set<string>;
         select: (day: DateValue) => void;
     } = $props();
@@ -51,7 +55,12 @@
         {value}
         onValueChange={choose}
         {minValue}
-        placeholder={value && value.compare(minValue) >= 0 ? value : minValue}
+        {maxValue}
+        placeholder={value &&
+        value.compare(minValue) >= 0 &&
+        (!maxValue || value.compare(maxValue) <= 0)
+            ? value
+            : minValue}
         locale="ro-RO"
         weekStartsOn={1}
         disableDaysOutsideMonth
@@ -71,7 +80,7 @@
 
 {#if mobile.current}
     <Drawer.NestedRoot bind:open shouldScaleBackground={false}>
-        <Drawer.Trigger type="button" class={trigger} aria-label={label}
+        <Drawer.Trigger {disabled} type="button" class={trigger} aria-label={label}
             >{@render caption()}</Drawer.Trigger
         >
         <Drawer.Content>
@@ -86,7 +95,7 @@
     </Drawer.NestedRoot>
 {:else}
     <Popover.Root bind:open>
-        <Popover.Trigger type="button" class={trigger} aria-label={label}
+        <Popover.Trigger {disabled} type="button" class={trigger} aria-label={label}
             >{@render caption()}</Popover.Trigger
         >
         <Popover.Content align="start" class="w-auto p-0" collisionPadding={12}>

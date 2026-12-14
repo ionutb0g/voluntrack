@@ -43,8 +43,8 @@ or assigned coordinators, including via direct links.
 
 Publishing requires a title, description, meeting location, at least one active
 coordinator from the organisation and at least one shift. The cover is optional.
-Each shift must start in the future, end after its start and have positive
-integer capacity. Return 400 with a JSON `error` string for invalid data.
+Each shift must start in the future and have positive integer capacity.
+It must end after its start on the same local calendar day or the following day. Return 400 with a JSON `error` string for invalid data.
 
 Publish the activity, coordinator assignments and shifts atomically. Each shift
 starts with all spots available. Estimate one gem per started ten minutes per

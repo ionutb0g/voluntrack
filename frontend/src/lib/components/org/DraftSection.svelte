@@ -21,7 +21,6 @@
         type Opportunity,
     } from "#lib/api/publishing.ts";
     import type { Person } from "#lib/types.ts";
-    import { shiftGems } from "#lib/gems.ts";
     import { Button, buttonVariants } from "../ui/button/index.ts";
     import { Checkbox } from "../ui/checkbox/index.ts";
     import { Input } from "../ui/input/index.ts";
@@ -70,10 +69,9 @@
     let capacity = $state(shift?.capacity?.toString() ?? "");
 
     function chooseStart(day: DateValue) {
-        if (!endDate || endDate.compare(day) < 0 || endDate.toString() === startDate?.toString()) {
-            endDate = day;
-        }
+        const overnight = startDate && endDate?.compare(startDate.add({ days: 1 })) === 0;
         startDate = day;
+        endDate = overnight ? day.add({ days: 1 }) : day;
     }
 
     const interval = $derived.by(() => {
@@ -83,7 +81,6 @@
         return {
             startsAt: a.toISOString(),
             endsAt: b.toISOString(),
-            duration: b.getTime() - a.getTime(),
         };
     });
     const label = $derived(
@@ -142,7 +139,6 @@
         }
     }
     title={label}
-    wide={section === "shift"}
     description={sections[section][1]}
 >
     <form onsubmit={submit}>
@@ -223,7 +219,7 @@
                     >
                 {/each}
             {:else}
-                <div class="grid gap-4 @lg:grid-cols-2">
+                <div class="grid gap-4">
                     <Field.Set class="min-w-0 gap-0">
                         <Field.Legend>Început</Field.Legend>
                         <div class="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2">
@@ -249,6 +245,8 @@
                             <ShiftDate
                                 label="Data de sfârșit"
                                 value={endDate}
+                                disabled={!startDate || startDate.compare(minValue) < 0}
+                                maxValue={startDate?.add({ days: 1 })}
                                 minValue={startDate && startDate.compare(minValue) > 0
                                     ? startDate
                                     : minValue}
@@ -277,13 +275,6 @@
                         class={field}
                     /></Field.Field
                 >
-                {#if interval && interval.duration > 0}
-                    {@const gems = shiftGems(interval.duration)}
-                    <Field.Description
-                        >{gems}
-                        {gems === 1 ? "diamant" : "diamante"} pentru tura completă</Field.Description
-                    >
-                {/if}
             {/if}
             {#if error}<Field.Error>{error}</Field.Error>{/if}
             <div class="sticky bottom-0 flex justify-end gap-3 bg-popover py-2">

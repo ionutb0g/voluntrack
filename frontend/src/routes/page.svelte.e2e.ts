@@ -171,7 +171,7 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await page.getByLabel("Ora de început", { exact: true }).fill("09:00");
     await page.getByLabel("Ora de sfârșit", { exact: true }).fill("10:35");
     await page.getByLabel("Locuri disponibile").fill("7");
-    await expect(page.getByText("10 diamante pentru tura completă")).toBeVisible();
+    await expect(page.getByRole("dialog").getByText(/diamant/i)).toHaveCount(0);
     await save();
     await button("Adaugă o tură").click();
     await button("Data de început").click();
@@ -182,6 +182,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await button("Salvează").click();
     await expect(page.getByRole("alert")).toContainText("Tura 2");
     await button("Data de sfârșit").click();
+    await expect(day(13)).toHaveAttribute("aria-disabled", "true");
+    await expect(day(16)).toHaveAttribute("aria-disabled", "true");
     await day(15).click();
     await expect(button("Data de sfârșit")).toContainText("15 mai");
     await save();
@@ -238,11 +240,18 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await page.getByLabel("Ora de început", { exact: true }).fill("10:00");
     await page.getByLabel("Ora de sfârșit", { exact: true }).fill("11:00");
     await page.getByLabel("Locuri disponibile").fill("3");
-    expect((await startDate.boundingBox())?.y).toBe((await endDate.boundingBox())?.y);
+    const startBox = (await startDate.boundingBox())!;
+    const endBox = (await endDate.boundingBox())!;
+    expect(endBox.y).toBeGreaterThanOrEqual(startBox.y + startBox.height);
+    expect(endBox.x).toBe(startBox.x);
     await page.getByRole("button", { name: "Salvează" }).click();
     await page.getByRole("button", { name: "Editează tura 1" }).click();
     await endDate.click();
     await expect(page.locator("[data-bits-day][data-selected]")).toHaveCount(1);
+    await expect(page.locator('[data-bits-day][data-value="2090-05-16"]')).toHaveAttribute(
+        "aria-disabled",
+        "true",
+    );
     await page.locator('[data-bits-day][data-value="2090-05-15"]').click();
     await expect(endDate).toContainText("15 mai");
     await page.getByLabel("Locuri disponibile").fill("5");

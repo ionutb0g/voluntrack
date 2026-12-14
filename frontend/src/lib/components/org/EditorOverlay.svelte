@@ -10,11 +10,9 @@
         title,
         description,
         editor = false,
-        wide = false,
         children,
     }: {
         editor?: boolean;
-        wide?: boolean;
         open: boolean;
         title: string;
         description: string;
@@ -36,13 +34,7 @@
     </Drawer.Root>
 {:else if editor}
     <Sheet.Root bind:open>
-        <Sheet.Content
-            side="right"
-            class={[
-                "overflow-y-auto",
-                wide ? "data-[side=right]:sm:max-w-[44rem]" : "data-[side=right]:sm:max-w-md",
-            ]}
-        >
+        <Sheet.Content side="right" class="overflow-y-auto data-[side=right]:sm:max-w-md">
             <Sheet.Header class="border-b p-6 pr-14">
                 <Sheet.Title class="text-lg font-bold">{title}</Sheet.Title>
                 <Sheet.Description class="text-sm">{description}</Sheet.Description>
