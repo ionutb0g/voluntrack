@@ -63,6 +63,7 @@
             : minValue}
         locale="ro-RO"
         weekStartsOn={1}
+        fixedWeeks={mobile.current}
         disableDaysOutsideMonth
         class="mx-auto w-fit [--cell-size:min(11vw,2.25rem)]"
     >
@@ -79,7 +80,7 @@
 {/snippet}
 
 {#if mobile.current}
-    <Drawer.NestedRoot bind:open shouldScaleBackground={false}>
+    <Drawer.NestedRoot bind:open shouldScaleBackground={false} repositionInputs={false}>
         <Drawer.Trigger {disabled} type="button" class={trigger} aria-label={label}
             >{@render caption()}</Drawer.Trigger
         >
@@ -88,7 +89,10 @@
                 <Drawer.Title class="text-lg font-bold">{label}</Drawer.Title>
                 <Drawer.Description class="sr-only">Selectează o singură zi.</Drawer.Description>
             </Drawer.Header>
-            <div class="overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <div
+                data-vaul-no-drag
+                class="touch-pan-y overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))]"
+            >
                 {@render picker()}
             </div>
         </Drawer.Content>
