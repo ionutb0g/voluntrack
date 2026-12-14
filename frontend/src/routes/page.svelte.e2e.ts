@@ -655,3 +655,36 @@ test("editing and deleting an unawarded challenge releases its budget", async ({
     await page.reload();
     await expect(page.getByText("100 disponibile")).toBeVisible();
 });
+
+test.describe("mobile shift calendar", () => {
+    test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 640 } });
+
+    test("taps select the displayed start and end dates", async ({ page }) => {
+        await signIn(page, "office@example.test");
+        const button = (name: string) => page.getByRole("button", { name, exact: true });
+        await button("Adaugă activitate").tap();
+        await page.getByLabel("Titlu").fill("Ziua parcului");
+        await button("Creează ciorna").tap();
+        await page.clock.setFixedTime(new Date("2090-05-10T12:00:00"));
+        await button("Adaugă o tură").tap();
+        for (const [label, day] of [
+            ["Data de început", 14],
+            ["Data de început", 27],
+            ["Data de sfârșit", 28],
+        ] as const) {
+            await button(label).tap();
+            const cell = page.locator(`[data-bits-day][data-value="2090-05-${day}"]`);
+            await cell.tap();
+            await expect(button(label)).toContainText(`${day} mai`);
+            await expect(cell).toBeHidden();
+        }
+
+        await button("Data de început").tap();
+        const next = page.locator("[data-calendar-next-button]");
+        await next.tap();
+        const june = (await next.boundingBox())!;
+        await next.tap();
+        await expect(page.locator('[data-bits-day][data-value="2090-07-14"]')).toBeVisible();
+        expect((await next.boundingBox())!.y).toBeCloseTo(june.y, 0);
+    });
+});

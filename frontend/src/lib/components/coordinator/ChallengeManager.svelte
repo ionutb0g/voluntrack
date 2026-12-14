@@ -3,7 +3,7 @@
     import { toast } from "svelte-sonner";
     import { GemIcon, PencilIcon, PlusIcon, Trash2Icon } from "@lucide/svelte";
     import { allocated, type Challenge, type ChallengeChange } from "#lib/challenges.ts";
-    import { manageChallenge } from "#lib/api/challenges.ts";
+    import { manageChallenge } from "#lib/api/client.ts";
     import EditorOverlay from "../org/EditorOverlay.svelte";
     import ConfirmAction from "../ConfirmAction.svelte";
     import { Button } from "../ui/button/index.ts";

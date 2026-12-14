@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getCoordinatorProfile } from "#lib/api/profiles.ts";
+    import { getCoordinatorProfile } from "#lib/api/client.ts";
     import { initials } from "#lib/format.ts";
     import * as Avatar from "#lib/components/ui/avatar/index.ts";
     import { buttonVariants } from "#lib/components/ui/button/index.ts";

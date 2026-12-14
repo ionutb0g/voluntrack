@@ -20,7 +20,7 @@
         updateDraft,
         type Draft,
         type Opportunity,
-    } from "#lib/api/publishing.ts";
+    } from "#lib/api/client.ts";
     import type { Person } from "#lib/types.ts";
     import { Button, buttonVariants } from "../ui/button/index.ts";
     import { Checkbox } from "../ui/checkbox/index.ts";

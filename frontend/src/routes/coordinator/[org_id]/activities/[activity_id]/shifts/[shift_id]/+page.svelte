@@ -8,7 +8,7 @@
     import { refreshAll } from "$app/navigation";
     import { ArrowLeftIcon, CheckIcon } from "@lucide/svelte";
     import { toast } from "svelte-sonner";
-    import { reviewApplication } from "#lib/api/activities.ts";
+    import { reviewApplication } from "#lib/api/client.ts";
     import { startLabel, initials } from "#lib/format.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import * as Avatar from "#lib/components/ui/avatar/index.ts";

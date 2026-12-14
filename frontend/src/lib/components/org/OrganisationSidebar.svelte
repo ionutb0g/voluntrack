@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { toast } from "svelte-sonner";
     import * as Sidebar from "../ui/sidebar/index.ts";
     import * as Avatar from "../ui/avatar/index.ts";
     import {
@@ -8,7 +9,7 @@
         LogOutIcon,
         UsersIcon,
     } from "@lucide/svelte";
-    import { logout, type Account } from "#lib/api/auth.ts";
+    import { logout, type Account } from "#lib/api/client.ts";
     import { initials } from "#lib/format.ts";
     import { page } from "$app/state";
     let { account, logoUrl }: { account: Account; logoUrl: string | null } = $props();
@@ -70,9 +71,13 @@
         </div>
         <Sidebar.MenuButton
             class="mt-1 h-10 text-sm"
-            onclick={() => {
-                logout();
-                location.replace("/login");
+            onclick={async () => {
+                try {
+                    await logout();
+                    location.replace("/login");
+                } catch {
+                    toast.error("Deconectarea a eșuat. Încearcă din nou.");
+                }
             }}><LogOutIcon /> Deconectează-te</Sidebar.MenuButton
         >
     </Sidebar.Footer>

@@ -1,10 +1,15 @@
 <script lang="ts">
     import ConfirmAction from "#lib/components/ConfirmAction.svelte";
-    import { removeCoordinator, PublicationError } from "#lib/api/publishing.ts";
+    import {
+        removeCoordinator,
+        PublicationError,
+        inviteCoordinator,
+        revokeInvitation,
+        InvitationError,
+    } from "#lib/api/client.ts";
     import { UserMinusIcon, UserPlusIcon } from "@lucide/svelte";
     import { refreshAll } from "$app/navigation";
     import { toast } from "svelte-sonner";
-    import { inviteCoordinator, revokeInvitation, InvitationError } from "#lib/api/invitations.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import { Input } from "#lib/components/ui/input/index.ts";
     import EditorOverlay from "#lib/components/org/EditorOverlay.svelte";

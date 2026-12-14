@@ -5,7 +5,7 @@
 // in the root layout.
 import { goto, preloadData, refreshAll } from "$app/navigation";
 import { page } from "$app/state";
-import { getActivity } from "#lib/api/activities.ts";
+import { getActivity } from "#lib/api/client.ts";
 import type { ActivityDetail } from "#lib/types.ts";
 
 export const layer = $state({

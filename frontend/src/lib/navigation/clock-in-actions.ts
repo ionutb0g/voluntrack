@@ -3,7 +3,7 @@ import { earnedGems } from "#lib/attendance.ts";
 // refreshAll() by default (keeps page.state, unlike invalidateAll); the activity
 // screen passes its own onchange so an open activity layer updates too.
 import { refreshAll } from "$app/navigation";
-import { clockIn, clockOut } from "#lib/api/shifts.ts";
+import { clockIn, clockOut } from "#lib/api/client.ts";
 import { toast } from "svelte-sonner";
 
 type Refresh = () => Promise<unknown> | void;

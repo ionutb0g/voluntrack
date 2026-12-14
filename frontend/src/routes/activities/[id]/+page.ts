@@ -1,5 +1,5 @@
 import { error } from "@sveltejs/kit";
-import { getActivity } from "#lib/api/activities.ts";
+import { getActivity } from "#lib/api/client.ts";
 import type { PageLoad } from "./$types";
 
 // Dynamic route: served by the SPA fallback, not prerendered.

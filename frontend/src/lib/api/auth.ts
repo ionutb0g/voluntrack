@@ -126,7 +126,3 @@ export async function login(email: string, password: string) {
         return start(saved.account);
     throw new AuthError("Adresa de e-mail sau parola este incorectă.");
 }
-
-export function home(account: Account) {
-    return account.accountType === "organisation" ? "/org" : "/";
-}

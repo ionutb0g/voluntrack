@@ -7,6 +7,7 @@ import {withPwa} from '@vite-pwa/sveltekit'
  
 export default defineConfig({
     server: {
+        proxy: { "/api/": { target: "http://127.0.0.1:8001", changeOrigin: false } },
         allowedHosts: ["macbook-ionut.tailcc56f2.ts.net","mac-mini-ionut.tailcc56f2.ts.net"],
     },
     fmt: {
