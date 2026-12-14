@@ -1,7 +1,6 @@
 # Attendance and time rewards
 
-The frontend mock shares records between tabs on the same origin. Django should
-use server time, authenticate each action and enforce one record per volunteer
+Django uses server time, authenticates each action and enforces one record per volunteer
 and shift. Store timestamps with timezone information.
 
 ## Volunteer

@@ -1,75 +1,89 @@
-from django.db import transaction
-from .models import Badge, PointTransaction, PointWallet, VolunteerBadge
-from decimal import Decimal, ROUND_HALF_UP
+import math
+
+from accounts.serializers import reference
+from api.common import conflict, parse_time, stamp
 
 
-def calculate_points_for_minutes(minutes: int, activity=None) -> int:
-    if minutes <= 0:
-        return 0
-    if activity is None:
-        return max(1, minutes // 10)
-    hours = Decimal(minutes) / Decimal(60)
-    base_rate = Decimal(getattr(activity, "base_points_per_hour", 6))
-    multiplier = Decimal(str(getattr(activity, "difficulty_multiplier", "1.00")))
-    raw_points = (hours * base_rate * multiplier).quantize(
-        Decimal("1"), rounding=ROUND_HALF_UP
+def gems(start, end):
+    return max(0, math.ceil((end - start).total_seconds() / 600))
+
+
+def feedback(ctx, record):
+    conflict(
+        record["clockedOutAt"] and "feedback" not in record,
+        "Feedback indisponibil sau deja acordat.",
     )
-    return max(1, int(raw_points))
-
-@transaction.atomic
-def apply_points(
-    *,
-    organization,
-    volunteer,
-    kind: str,
-    points_delta: int,
-    note: str = "",
-    time_entry=None,
-    challenge_completion=None,
-    feedback=None,
-    redemption_id=None,
-):
-    wallet, _ = PointWallet.objects.select_for_update().get_or_create(
-        organization=organization,
-        volunteer=volunteer,
-        defaults={"score_points": 0, "available_points": 0},
+    credit = gems(parse_time(record["clockedInAt"]), parse_time(record["clockedOutAt"]))
+    conflict(credit > 0)
+    vote = ctx.data["vote"]
+    return dict(
+        vote=vote,
+        coordinatorId=ctx.actor.pk,
+        createdAt=stamp(ctx.now),
+        gems=10 if vote == "positive" else -min(10, credit),
     )
 
-    if points_delta >= 0:
-        wallet.score_points += points_delta
-        wallet.available_points += points_delta
-    else:
-        # Penalties reduce available points and score points (floored at 0)
-        wallet.available_points = max(0, wallet.available_points + points_delta)
-        wallet.score_points = max(0, wallet.score_points + points_delta)
 
-    wallet.save(update_fields=["score_points", "available_points", "updated_at"])
-
-    tx = PointTransaction.objects.create(
-        organization=organization,
-        volunteer=volunteer,
-        kind=kind,
-        points_delta=points_delta,
-        time_entry=time_entry,
-        challenge_completion=challenge_completion,
-        feedback=feedback,
-        redemption_id=redemption_id,
-        note=note,
+def challenge_data(task):
+    return dict(
+        id=task.pk, title=task.title, description=task.description, gems=task.gems
     )
 
-    evaluate_badges_for_volunteer(organization=organization, volunteer=volunteer, wallet=wallet)
-    return wallet, tx
 
-
-@transaction.atomic
-def evaluate_badges_for_volunteer(*, organization, volunteer, wallet: PointWallet):
-    eligible_badges = Badge.objects.filter(
-        organization=organization,
-        threshold_value__lte=wallet.score_points,
+def award_data(award):
+    return dict(
+        userId=award.person_id, coordinatorId=award.coordinator_id, at=stamp(award.at)
     )
-    for badge in eligible_badges:
-        VolunteerBadge.objects.get_or_create(
-            badge=badge,
-            organization=organization,
-            volunteer=volunteer,
+
+
+def managed(task):
+    return dict(
+        **challenge_data(task),
+        revision=task.revision,
+        awards=[award_data(row) for row in task.awards.all()],
+    )
+
+
+def balances(person):
+    """Use completed shifts and unique awards as the source of each organisation's balance."""
+    wallets = {}
+
+    def add(activity, amount, **entry):
+        wallet = wallets.setdefault(
+            activity.org_id, dict(**reference(activity.org), gems=0, entries=[])
         )
+        wallet["gems"] += amount
+        wallet["entries"].append(dict(title=activity.title, **entry))
+
+    for application in person.applications.filter(
+        attendance__isnull=False
+    ).select_related("shift__activity__org"):
+        record = application.attendance
+        if not record["clockedOutAt"]:
+            continue
+        credit = gems(
+            parse_time(record["clockedInAt"]), parse_time(record["clockedOutAt"])
+        )
+        adjustment = record.get("feedback", {}).get("gems", 0)
+        if credit:
+            add(
+                application.shift.activity,
+                credit + adjustment,
+                kind="shift",
+                at=record["clockedOutAt"],
+                attendance=credit,
+                feedback=adjustment,
+            )
+    for award in person.awards.select_related("challenge__activity__org"):
+        task = award.challenge
+        add(
+            task.activity,
+            task.gems,
+            kind="challenge",
+            at=stamp(award.at),
+            challenge=task.title,
+            gems=task.gems,
+        )
+    for wallet in wallets.values():
+        wallet["entries"].sort(key=lambda entry: entry["at"], reverse=True)
+    return list(wallets.values())

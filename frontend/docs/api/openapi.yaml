@@ -2,9 +2,7 @@ openapi: 3.1.0
 info:
     title: Voluntrack frontend API
     version: 0.1.0
-    description:
-        Proposed Django contract for the SvelteKit client. Read README.md and the linked domain rules
-        before implementation. Paths are relative to /api/. Examples are illustrative snapshots.
+    description: Django contract for the SvelteKit client. See README.md for domain rules. Paths are relative to /api/. Examples are illustrative snapshots.
 servers:
     - url: /api
 security:

@@ -1,15 +1,14 @@
-# Voluntrack API handoff
+# Voluntrack API
 
-**Proposed contract 0.1.0 for the current SvelteKit screens.** The app still uses
-browser mocks. The Django branch has a different interface in several places.
-Start with [the Django comparison](django.md) before assigning implementation work.
+**Contract 0.1.0** covers the Django backend and SvelteKit screens. Start with
+[the Django integration guide](django.md) to find handlers and tests.
 
 [OpenAPI 3.1](openapi.yaml) defines the HTTP paths, payloads, response codes and
 examples. Import the file into a local OpenAPI 3.1 viewer or API client. All
 paths in the file are relative to `/api`. The domain guides below define the
 cross-record invariants that a single JSON schema cannot express.
 
-| Read in order                              | What to implement                                                              |
+| Read in order                              | Coverage                                                                       |
 | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | [Authentication](authentication.md)        | Session cookies, CSRF, email login and account routing                         |
 | [Workspaces](workspaces.md)                | Organisation profiles, invitations, membership and assignment checks           |
@@ -69,12 +68,7 @@ checkout, feedback or challenge requests must never produce a second credit.
 Draft creation has no idempotency key in this proposal. Check the draft list
 before resubmitting after a timeout.
 
-## Scope and decisions to confirm
-
-The proposed public paths, camelCase mapping, email login, unpaginated arrays,
-Bucharest calendar timezone and revision headers are integration choices for
-team review. Preserve the business rules if the team chooses different URLs.
-The frontend adapters will need to translate any differences.
+## Scope
 
 The current scope ends at earning gems and viewing balances. Reward purchases,
 inventory and redemption, announcements and comments, push notifications,
@@ -89,5 +83,5 @@ Validate the file with an OpenAPI 3.1 validator. For example, from `frontend/`
 with the Python package `openapi-spec-validator` installed, run
 `openapi-spec-validator docs/api/openapi.yaml`. Keep examples aligned with
 [frontend types](../../src/lib/types.ts) and [mock operations](../../src/lib/api/).
-The existing frontend tests exercise the mock. Run the same business scenarios
-against Django when the endpoints are available.
+The frontend Playwright suite uses browser fixtures. Run
+`docker compose exec backend python manage.py test` for the Django lifecycle and concurrency tests.

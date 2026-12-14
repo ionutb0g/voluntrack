@@ -1,10 +1,11 @@
 services:
   db:
+    restart: unless-stopped
     image: postgres:17
     environment: &postgres
       POSTGRES_DB: ${POSTGRES_DB:-voluntrack}
       POSTGRES_USER: ${POSTGRES_USER:-voluntrack}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-voluntrack-dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -14,14 +15,28 @@ services:
       retries: 12
 
   backend:
-    build: ./backend
+    restart: unless-stopped
+    build:
+      context: ./backend
+      additional_contexts:
+        contract: ./frontend/docs/api
     environment:
       <<: *postgres
       POSTGRES_HOST: db
       DJANGO_URL_PREFIX: api/
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-}
+      DJANGO_SECURE_COOKIES: ${DJANGO_SECURE_COOKIES:-0}
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/auth/csrf/', timeout=4)"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 4
 
   frontend:
     restart: unless-stopped
@@ -41,7 +56,7 @@ services:
     image: nginx:stable-alpine
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
       frontend:
         condition: service_healthy
     healthcheck:

@@ -1,35 +1,27 @@
-# Django integration checklist
+# Django integration
 
-This is a source comparison with [app-backend at af87372](https://github.com/ionutb0g/voluntrack/tree/af87372b28c9804021bb6b4b6824e6de711e95cc/backend).
-It assumes the default `api/` prefix. It is not a report of requests run
-against a deployed server. Check later backend commits before changing routes.
+The [Django project](../../../backend/README.md) implements all 44 operations in [openapi.yaml](openapi.yaml). The SvelteKit production image uses [the HTTP adapter](../../src/lib/api/remote.ts). The [shared request helper](../../src/lib/api/http.ts) sends session credentials and refreshes CSRF tokens after authentication.
 
-## Resolve first
+## Request lifecycle
 
-1. **Shift identity.** At this revision `activities/models.py` makes applications unique by activity and volunteer. The shift views reference `preferred_shift` and `Application.Status.WAITLISTED`, which are missing from that model. A volunteer must be able to apply to two non-overlapping shifts in one activity. Align the model, migrations, serializers and queries around shift and volunteer. Decide how to migrate legacy activity applications that have no unambiguous shift.
-2. **Account identity.** `accounts/views.py` authenticates by username and returns `id`, `username` and `email`. The client signs in with email, displays a name and needs account type, organisation ID or active memberships. Resolve duplicate or missing emails before enforcing normalized uniqueness. Registration and login already establish sessions.
-3. **Draft isolation.** The target feed always filters to published activities, including full shifts. In `activities_collection`, the status filter currently depends on query parameters. Check that unauthorised callers cannot list or open drafts. The GET branch also references `data` before the POST body is parsed. Exercise a plain GET as a smoke test.
-4. **Attendance state.** The shift clock-in view creates an in-progress entry, uses a 30-minute fallback and conditionally requires coordinates. The proposed flow requires a confirmed application, a five-minute window, a pending request and explicit coordinator validation. Store request, paid start and checkout separately.
+1. Django loads the OpenAPI paths and maps each operation ID to a handler in the appropriate app's urls.py. The app registration declares the required role.
+2. [The contract layer](../../../backend/api/contract.py) validates input, resolves the signed-in profile and opens a transaction for the operation. Domain handlers check ownership, membership, assignment and workflow state.
+3. The handler returns the data for the documented success status. The contract layer validates it before committing. A failed operation rolls back the transaction.
+4. Cookies are shared across tabs. Use separate browser contexts to exercise multiple roles at once.
 
-## Route and payload mapping
+## Domain implementation
 
-All paths below omit the common `/api` prefix. Existing handlers may be reused
-through aliases or explicit frontend adapters. Keep one business implementation.
+| Area               | Source                                                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| Authentication     | [Accounts](../../../backend/accounts/views.py)                                                                                   |
+| Organisations      | [Invitations and membership](../../../backend/organizations/views.py), [image uploads](../../../backend/organizations/images.py) |
+| Drafts             | [Publishing and revisions](../../../backend/activities/publishing.py)                                                            |
+| Explore and shifts | [Activity views](../../../backend/activities/views.py), [application decisions](../../../backend/activities/applications.py)     |
+| Attendance         | [Transitions and automatic checkout](../../../backend/activities/attendance.py)                                                  |
+| Gems               | [Balances and feedback](../../../backend/gamification/services.py), [challenges](../../../backend/gamification/views.py)         |
 
-| Area               | Backend snapshot                                                                                           | Proposed public interface                                                                                                                                                   |
-| ------------------ | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Auth               | `auth/{csrf,register,login,logout,me}/`                                                                    | Same paths. Map the account payload and email credentials. Logout returns 204.                                                                                              |
-| Profiles           | `organizations/{id}/` is registered twice. Coordinator detail is under `organizations/coordinators/{id}/`. | Resolve the duplicate route. Expose `organisations/{org_id}/` and `coordinators/{coordinator_id}/`.                                                                         |
-| Workspace          | `organizations/{org_id}/activities/`, organisation member routes                                           | `organisations/{org_id}/activities/` returns assignments and shift counts. Separate invitation acceptance from assignment.                                                  |
-| Activities         | `activities/` combines reads and creation, list wrapped in `activities`                                    | Volunteer feed is an array. Owner writes use `org/activities/` with revision checks and atomic publish.                                                                     |
-| Apply and withdraw | `activities/shifts/{shift_id}/apply/` and `withdraw/` exist alongside activity-based handlers              | Use `shifts/{shift_id}/apply/` and `withdraw/`. Map `approved` to `confirmed`, `rejected` to `declined` and `waitlist_position` to `waitlistPosition`. Overlaps return 409. |
-| Schedule           | `activities/me/shifts/` returns `results`. Next shift is wrapped in `shift`.                               | `me/shifts/` returns `nextUp` and `upcoming`. `me/shifts/next/` returns a personal shift or null.                                                                           |
-| Review             | `activities/{activity_id}/applications/{application_id}/decision/`                                         | `coordinator/shifts/{shift_id}/applications/{volunteer_id}/` identifies the same application by shift and volunteer.                                                        |
-| Clock-in/out       | Both shift routes under `activities/shifts/` and older activity/time-entry routes exist.                   | Volunteer actions use `shifts/{shift_id}/`. Coordinator actions use shift and volunteer IDs. Keep internal entry IDs private.                                               |
-| Feedback           | `activities/{activity_id}/feedback/` accepts an application ID and points adjustment.                      | Accept a vote only. Compute the adjustment server-side and enforce one vote per completed attendance.                                                                       |
-| Challenges         | Activity challenge collection and `activities/challenges/{challenge_id}/complete/`                         | Add per-volunteer budget enforcement, revision checks, award locks and batch completion. Reuse the existing challenge and volunteer uniqueness rule.                        |
-| Gems               | Gamification routes expose badges and a leaderboard.                                                       | `me/gems/` returns balances and dated credits grouped by organisation.                                                                                                      |
+Attendance is saved with each shift application. The first accepted feedback vote is final. Completed attendance and unique awards determine the balance for each organisation. Profile fields such as likes, city and biography still use defaults.
 
-The target contract covers the current client. Backend-only features can stay
-on their existing routes. No endpoint rename, model change or data migration
-is performed by these documents.
+## Verification
+
+Run `docker compose exec backend python manage.py test` from the repository root. The [lifecycle test](../../../backend/api/tests.py) covers every operation against an isolated database. The [PostgreSQL race tests](../../../backend/activities/tests.py) check competing confirmations, simultaneous feedback and shared challenge budgets. Rebuild the backend after editing the contract.

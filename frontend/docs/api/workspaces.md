@@ -58,7 +58,7 @@ The browser mock shares invitations between tabs on the same origin. It does not
 
 ## Organisation administration
 
-These proposed endpoints use the organisation from the signed-in session.
+These endpoints use the organisation from the signed-in session.
 
 - `DELETE /api/org/coordinator-invitations/{volunteer_id}/` revokes a pending invitation. Reject an already accepted invitation without altering the membership.
 - `DELETE /api/org/coordinators/{volunteer_id}/` ends membership and removes assignments for this organisation. Preserve the volunteer account. Return 409 if any activity with an active or upcoming shift would lose its last coordinator.

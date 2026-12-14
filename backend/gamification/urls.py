@@ -1,15 +1,10 @@
-from django.urls import path
 from . import views
 
-urlpatterns = [
-    path(
-        "organizations/<int:org_id>/badges/",
-        views.organization_badges_view,
-        name="org-badges",
-    ),
-    path(
-        "organizations/<int:org_id>/leaderboard/",
-        views.organization_leaderboard_view,
-        name="org-leaderboard",
-    ),
-]
+volunteer = {
+    "challengeBoard": views.board,
+    "createChallenge": views.change,
+    "editChallenge": views.change,
+    "deleteChallenge": views.delete,
+    "awardChallenge": views.award,
+    "gemBalances": views.wallet,
+}
