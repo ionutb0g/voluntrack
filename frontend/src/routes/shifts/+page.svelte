@@ -44,11 +44,13 @@
                         }}
                         class="flex w-full items-center gap-3 px-4 py-4 text-left transition-colors active:bg-muted"
                     >
-                        <img
-                            src={item.activity.imageUrl}
-                            alt=""
-                            class="size-16 shrink-0 rounded-md object-cover"
-                        />
+                        {#if item.activity.imageUrl}
+                            <img
+                                src={item.activity.imageUrl}
+                                alt=""
+                                class="size-16 shrink-0 rounded-md object-cover"
+                            />
+                        {/if}
                         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                             <span class="truncate font-medium">{item.activity.title}</span>
                             <time

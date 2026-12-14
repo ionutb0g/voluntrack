@@ -57,7 +57,7 @@
         activity.shifts.length
             ? dateFmt.formatRange(
                   new Date(activity.shifts[0].startsAt),
-                  new Date(activity.shifts.at(-1)!.endsAt),
+                  new Date(Math.max(...activity.shifts.map((s) => Date.parse(s.endsAt)))),
               )
             : null,
     );
@@ -75,11 +75,13 @@
 
 <!-- The activity details: the whole page for non-members, the Activitate tab for members. -->
 {#snippet details()}
-    <img
-        class="w-full aspect-[2] object-cover"
-        src={activity.imageUrl}
-        alt=""
-    />
+    {#if activity.imageUrl}
+        <img
+            class="w-full aspect-[2] object-cover"
+            src={activity.imageUrl}
+            alt=""
+        />
+    {/if}
 
     <div class="px-4 pt-4 flex flex-col gap-8">
         <section class="flex flex-col gap-3">
@@ -112,7 +114,7 @@
                 </li>
                 <li class="flex items-center gap-2">
                     <GemIcon class="size-4 shrink-0" />
-                    {activity.organisation.gemRatePerHour} diamante / oră · până
+                    1 diamant la 10 minute · până
                     la {maxGems} în total
                 </li>
             </ul>
@@ -127,6 +129,12 @@
 
         <section class="flex flex-col gap-4">
             <h2 class="text-lg font-bold">Ture</h2>
+            {#if activity.isCoordinator}
+                <div class="rounded-xl bg-muted p-4 text-sm">
+                    <p>Coordonezi această activitate și nu te poți înscrie ca voluntar.</p>
+                    <a class="mt-2 inline-block font-semibold text-primary" href="/coordinator/{activity.organisation.id}">Deschide spațiul de coordonare →</a>
+                </div>
+            {/if}
             {#each days as day (day.date.toDateString())}
                 <div class="flex flex-col gap-2">
                     <h3
@@ -140,7 +148,7 @@
                         class="flex flex-col overflow-hidden rounded-lg border"
                     >
                         {#each day.shifts as shift (shift.id)}
-                            <ShiftRow {shift} {onchange} />
+                            <ShiftRow readOnly={activity.isCoordinator} {shift} {onchange} />
                         {/each}
                     </div>
                 </div>

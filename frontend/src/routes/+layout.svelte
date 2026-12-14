@@ -9,7 +9,10 @@
 	import ActivityLayer from "#lib/components/activity/ActivityLayer.svelte";
 	import { layer } from "#lib/navigation/activity-layer.svelte.ts";
 	import ClockInFab from "#lib/components/shifts/ClockInFab.svelte";
-	import { onNavigate } from "$app/navigation";
+	import { onMount } from "svelte";
+	import { onApplicationsChanged } from "#lib/api/mock/db.ts";
+	import { onPublication } from "#lib/api/mock/publications.ts";
+	import { onNavigate, refreshAll } from "$app/navigation";
 	import { visibleImagesReady } from "#lib/navigation/images.ts";
 
 	let { children, data }: LayoutProps = $props();
@@ -17,6 +20,9 @@
 	const TAB_ROOTS = ["/", "/shifts", "/rewards", "/profile"];
 	const showTabBar = $derived(TAB_ROOTS.includes(page.url.pathname));
 	const covered = $derived(!!page.state.activity);
+
+	onMount(() => onApplicationsChanged(() => void refreshAll()));
+	onMount(() => onPublication(() => void refreshAll()));
 
 	onNavigate((navigation) => {
 		const from = navigation.from?.url.pathname;
@@ -46,6 +52,8 @@
 		});
 	});
 </script>
+
+<svelte:window onpageshow={(event) => { if (event.persisted) location.reload(); }} />
 
 <svelte:head>
 	<link rel="icon" href={favicon} />

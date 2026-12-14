@@ -11,7 +11,6 @@ export type Organisation = {
     id: string;
     name: string;
     logoUrl: string | null;
-    gemRatePerHour: number;
 };
 
 export type Person = {
@@ -32,9 +31,10 @@ export type Shift = {
     endsAt: string;
     capacity: number;
     spotsLeft: number;
-    /** Gems for the full planned length (hours × organisation rate). */
+    /** Gems for the full planned length (rounded up per ten minutes). */
     gems: number;
     myApplication: MyApplication | null;
+    conflict: { title: string; startsAt: string; endsAt: string } | null;
     /** The volunteer's clock-in / clock-out for this shift, if any. */
     attendance: Attendance | null;
 };
@@ -48,6 +48,7 @@ export type ActivityDetail = {
     /** Distance from the volunteer, computed server-side; null without location. */
     distanceKm: number | null;
     organisation: Organisation;
+    isCoordinator: boolean;
     coordinators: Person[];
     shifts: Shift[];
     /** Unread announcements, for the current volunteer. */

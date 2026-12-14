@@ -1,4 +1,6 @@
 // The volunteer's own shifts and clock-ins. Mocked; endpoint noted per function.
+import { loadPublications } from "./mock/publications.ts";
+import { activeApplication } from "./conflicts.ts";
 import { CLOCK_IN_OPENS_BEFORE_MS } from "#lib/clock-in.ts";
 import type { Attendance, MyShift, MyShifts } from "#lib/types.ts";
 import { toAttendance, toShift } from "./activities.ts";
@@ -13,13 +15,12 @@ import {
 } from "./mock/db.ts";
 
 const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
-const ACTIVE = new Set(["pending", "confirmed", "waitlisted"]);
 
 function toMyShift(s: ShiftRow): MyShift {
     const a = activities[s.activityId];
     const org = organisations[a.orgId];
     return {
-        shift: toShift(s, org.gemRatePerHour),
+        shift: toShift(s),
         activity: {
             id: a.id,
             title: a.title,
@@ -36,7 +37,7 @@ function myUpcoming(): MyShift[] {
     const now = Date.now();
     return shifts
         .filter((s) => s.endsAt.getTime() > now)
-        .filter((s) => ACTIVE.has(myApplications.get(s.id)?.status ?? ""))
+        .filter((s) => activeApplication(myApplications.get(s.id)?.status))
         .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())
         .map(toMyShift);
 }
@@ -46,7 +47,7 @@ const isNextCandidate = (m: MyShift) =>
 
 /** GET /api/me/shifts/?upcoming=1 */
 export async function getMyShifts(): Promise<MyShifts> {
-    await delay();
+    await Promise.all([delay(), loadPublications()]);
     const mine = myUpcoming();
     const nextIndex = mine.findIndex(isNextCandidate);
     if (nextIndex === -1) return { nextUp: null, upcoming: mine };

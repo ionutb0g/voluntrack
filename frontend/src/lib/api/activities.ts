@@ -1,9 +1,14 @@
+import { activeApplication, conflictingShift } from "./conflicts.ts";
+import { loadPublications } from "./mock/publications.ts";
+import { shiftGems } from "#lib/gems.ts";
 // Activity API. Mocked for now; each function notes the endpoint it stands in for,
 // so swapping to fetch() later doesn't change any component.
+import { currentAccount } from "./auth.ts";
 import type { ActivityCard, ActivityDetail, MyApplication, Shift } from "#lib/types.ts";
 import {
     activities,
     attendances,
+    changeApplication,
     myApplications,
     organisationProfiles,
     organisations,
@@ -15,16 +20,23 @@ import {
 
 const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
-export function toShift(row: ShiftRow, gemRatePerHour: number): Shift {
-    const hours = (row.endsAt.getTime() - row.startsAt.getTime()) / 36e5;
+export function toShift(row: ShiftRow): Shift {
     const app = myApplications.get(row.id);
+    const conflict = conflictingShift(row, shifts, myApplications);
     return {
         id: row.id,
         startsAt: row.startsAt.toISOString(),
         endsAt: row.endsAt.toISOString(),
         capacity: row.capacity,
         spotsLeft: Math.max(0, row.capacity - row.confirmedCount),
-        gems: Math.round(hours * gemRatePerHour),
+        gems: shiftGems(row.endsAt.getTime() - row.startsAt.getTime()),
+        conflict: conflict
+            ? {
+                  title: activities[conflict.activityId].title,
+                  startsAt: conflict.startsAt.toISOString(),
+                  endsAt: conflict.endsAt.toISOString(),
+              }
+            : null,
         myApplication: app ? { ...app } : null,
         attendance: toAttendance(row.id),
     };
@@ -46,7 +58,7 @@ export function toAttendance(shiftId: string) {
  * (one with free spots), then by their next shift at all.
  */
 export async function getActivities(): Promise<ActivityCard[]> {
-    await delay();
+    await Promise.all([delay(), loadPublications()]);
     const now = Date.now();
     const cards = Object.values(activities).flatMap((a) => {
         const own = shifts
@@ -64,18 +76,43 @@ export async function getActivities(): Promise<ActivityCard[]> {
             organisation: { id: org.id, name: org.name, logoUrl: org.logoUrl },
             likes: organisationProfiles[org.id]?.likes ?? 0,
             startsAt: own[0].startsAt.toISOString(),
-            endsAt: own.at(-1)!.endsAt.toISOString(),
+            endsAt: new Date(Math.max(...own.map((s) => s.endsAt.getTime()))).toISOString(),
             shiftsCount: own.length,
-            maxGems: own.reduce((sum, s) => sum + toShift(s, org.gemRatePerHour).gems, 0),
+            maxGems: own.reduce(
+                (sum, s) => sum + shiftGems(s.endsAt.getTime() - s.startsAt.getTime()),
+                0,
+            ),
         };
         return [{ card, sortKey: nextOpen.startsAt.getTime() }];
     });
     return cards.sort((x, y) => x.sortKey - y.sortKey).map((c) => c.card);
 }
 
+/** GET /api/organisations/:id/activities/ — only assigned activities for coordinators. */
+export async function getWorkspace(orgId: string) {
+    const account = currentAccount();
+    if (!account) return null;
+    const owner = account.accountType === "organisation";
+    if (
+        owner
+            ? account.organisationId !== orgId
+            : !account.coordinatorOrganizations.some((org) => org.id === orgId)
+    )
+        return null;
+    const cards = await getActivities();
+    return {
+        name: organisations[orgId].name,
+        activities: cards.filter(
+            (card) =>
+                card.organisation.id === orgId &&
+                (owner || activities[card.id].coordinatorIds.includes(account.id)),
+        ),
+    };
+}
+
 /** GET /api/activities/:id/ */
 export async function getActivity(id: string): Promise<ActivityDetail | null> {
-    await delay();
+    await Promise.all([delay(), loadPublications()]);
     const a = activities[id];
     if (!a) return null;
     const org = organisations[a.orgId];
@@ -87,36 +124,43 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         locationName: a.locationName,
         distanceKm: a.distanceKm,
         organisation: { ...org },
+        isCoordinator: a.coordinatorIds.includes(currentAccount()?.id ?? ""),
         coordinators: a.coordinatorIds.map((pid) => ({ ...people[pid] })),
         shifts: shifts
             .filter((s) => s.activityId === id)
             .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())
-            .map((s) => toShift(s, org.gemRatePerHour)),
+            .map(toShift),
         unreadUpdates: unreadUpdates[a.id] ?? 0,
     };
 }
 
 /** POST /api/shifts/:id/apply/ — full shifts put the volunteer on the waitlist. */
 export async function applyToShift(shiftId: string): Promise<MyApplication> {
-    // await delay(400);
+    const account = currentAccount();
+    if (account?.accountType !== "volunteer") throw new Error("Ai nevoie de un cont de voluntar.");
     const row = shifts.find((s) => s.id === shiftId);
     if (!row) throw new Error("Shift not found");
-    const full = row.confirmedCount >= row.capacity;
-    const app: MyApplication = full
-        ? { status: "waitlisted", waitlistPosition: ++row.waitlistCount }
-        : { status: "pending", waitlistPosition: null };
-    myApplications.set(shiftId, app);
-    return { ...app };
+    if (activities[row.activityId].coordinatorIds.includes(account.id)) {
+        throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
+    }
+    return changeApplication(shiftId, () => {
+        if (activeApplication(myApplications.get(row.id)?.status)) {
+            throw new Error("Ai aplicat deja la această tură.");
+        }
+        const conflict = conflictingShift(row, shifts, myApplications);
+        if (conflict)
+            throw new Error(`Tura se suprapune cu „${activities[conflict.activityId].title}”.`);
+        const full = row.confirmedCount >= row.capacity;
+        const app: MyApplication = full
+            ? { status: "waitlisted", waitlistPosition: row.waitlistCount + 1 }
+            : { status: "pending", waitlistPosition: null };
+        return app;
+    });
 }
 
 /** POST /api/shifts/:id/withdraw/ */
 export async function withdrawFromShift(shiftId: string): Promise<void> {
     await delay(400);
-    const app = myApplications.get(shiftId);
-    if (!app) return;
-    if (app.status === "confirmed") {
-        const row = shifts.find((s) => s.id === shiftId);
-        if (row) row.confirmedCount--;
-    }
-    myApplications.set(shiftId, { status: "withdrawn", waitlistPosition: null });
+    if (!myApplications.has(shiftId)) return;
+    await changeApplication(shiftId, () => ({ status: "withdrawn", waitlistPosition: null }));
 }

@@ -241,3 +241,83 @@ def my_memberships_view(request):
             ]
         }
     )
+@require_auth
+@require_http_methods(["GET"])
+def organization_detail_view(request, org_id: int):
+    org = get_object_or_404(Organization, pk=org_id)
+    return JsonResponse(_serialize_org(org))
+
+
+@require_auth
+@require_http_methods(["GET"])
+def organization_activities_view(request, org_id: int):
+    org = get_object_or_404(Organization, pk=org_id)
+    membership = OrganizationMember.objects.filter(
+        organization=org, user=request.user, is_active=True
+    ).first()
+    if not is_platform_admin(request.user) and not membership:
+        return JsonResponse({"error": "Forbidden"}, status=403)
+
+    qs = Activity.objects.select_related("organization").prefetch_related("shifts").filter(organization=org)
+    if not is_platform_admin(request.user) and membership.role == OrganizationMember.Role.COORDINATOR:
+        assigned_ids = ActivityCoordinator.objects.filter(
+            activity__organization=org, user=request.user
+        ).values_list("activity_id", flat=True)
+        qs = qs.filter(id__in=assigned_ids)
+
+    return JsonResponse({"results": [_serialize_activity(a) for a in qs.order_by("starts_at", "id")]})
+
+
+@require_auth
+@require_http_methods(["GET"])
+def org_coordinators_view(request):
+    org_id = request.GET.get("org_id")
+    qs = OrganizationMember.objects.select_related("user", "organization").filter(
+        is_active=True,
+        role__in=[OrganizationMember.Role.COORDINATOR, OrganizationMember.Role.ORGANIZER],
+    )
+    if org_id:
+        qs = qs.filter(organization_id=org_id)
+    else:
+        my_org_ids = OrganizationMember.objects.filter(
+            user=request.user, is_active=True
+        ).values_list("organization_id", flat=True)
+        qs = qs.filter(organization_id__in=my_org_ids)
+
+    return JsonResponse(
+        {
+            "results": [
+                {
+                    "member_id": m.id,
+                    "user_id": m.user_id,
+                    "username": m.user.username,
+                    "full_name": m.user.get_full_name() or m.user.username,
+                    "role": m.role,
+                    "organization_id": m.organization_id,
+                    "organization_name": m.organization.name,
+                }
+                for m in qs
+            ]
+        }
+    )
+
+
+@require_auth
+@require_http_methods(["GET"])
+def coordinator_detail_view(request, coordinator_id: int):
+    user = get_object_or_404(User, pk=coordinator_id)
+    memberships = OrganizationMember.objects.select_related("organization").filter(
+        user=user, role=OrganizationMember.Role.COORDINATOR, is_active=True
+    )
+    assigned_ids = list(
+        ActivityCoordinator.objects.filter(user=user).values_list("activity_id", flat=True)
+    )
+    return JsonResponse(
+        {
+            "id": user.id,
+            "username": user.username,
+            "full_name": user.get_full_name() or user.username,
+            "organisations": [{"id": m.organization_id, "name": m.organization.name} for m in memberships],
+            "activity_ids": assigned_ids,
+        }
+    )

@@ -82,7 +82,7 @@
 
                     <p class="flex items-center gap-2 text-sm">
                         <GemIcon class="size-4 shrink-0" />
-                        {p.gemRatePerHour} diamante pentru fiecare oră de voluntariat
+                        1 diamant la fiecare 10 minute de voluntariat
                     </p>
 
                     {#if p.upcomingActivities.length}
