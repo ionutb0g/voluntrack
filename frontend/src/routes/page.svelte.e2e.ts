@@ -153,19 +153,30 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await button("Alege").click();
     await page.getByRole("checkbox", { name: "Ioana Dumitru" }).click();
     await save();
-    const date = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
-    for (const i of [0, 1]) {
-        await button("Adaugă o tură").click();
-        await page.getByLabel("Început", { exact: true }).fill(date + (i ? "T13:00" : "T09:00"));
-        await page.getByLabel("Sfârșit", { exact: true }).fill(date + (i ? "T12:00" : "T10:35"));
-        await page.getByLabel("Locuri disponibile").fill("7");
-        if (i) {
-            await button("Salvează").click();
-            await expect(page.getByRole("alert")).toContainText("Tura 2");
-            await page.getByLabel("Sfârșit", { exact: true }).fill(date + "T14:00");
-        } else await expect(page.getByText("10 diamante pentru tura completă")).toBeVisible();
-        await save();
-    }
+    await page.clock.setFixedTime(new Date("2090-05-10T12:00:00"));
+    const day = (n: number) => page.locator(`[data-bits-day][data-value="2090-05-${n}"]`);
+    await button("Adaugă o tură").click();
+    await expect(page.locator('[data-bits-day][data-value="2090-05-08"]')).toHaveAttribute(
+        "aria-disabled",
+        "true",
+    );
+    await day(14).click();
+    await day(16).click();
+    await page.getByLabel("Început", { exact: true }).fill("09:00");
+    await page.getByLabel("Sfârșit", { exact: true }).fill("10:35");
+    await page.getByLabel("Locuri disponibile").fill("7");
+    await expect(page.getByText("10 diamante pentru tura completă")).toBeVisible();
+    await button("Adaugă 2 ture").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await button("Adaugă o tură").click();
+    await day(14).click();
+    await page.getByLabel("Început", { exact: true }).fill("10:00");
+    await page.getByLabel("Sfârșit", { exact: true }).fill("09:00");
+    await page.getByLabel("Locuri disponibile").fill("3");
+    await button("Salvează").click();
+    await expect(page.getByRole("alert")).toContainText("Tura 2");
+    await page.getByLabel("Sfârșit", { exact: true }).fill("12:00");
+    await save();
     await page.reload();
     await expect(page.getByText("Intrarea dinspre lac")).toBeVisible();
     await expect(page.getByText("Ioana Dumitru")).toBeVisible();
@@ -174,7 +185,7 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await expect(coordinator.getByText(title)).toHaveCount(0);
     await button("Publică").click();
     await expect(page).toHaveURL("/org");
-    await expect(page.getByRole("article").filter({ hasText: title })).toContainText("2 ture");
+    await expect(page.getByRole("article").filter({ hasText: title })).toContainText("3 ture");
     await expect(coordinator.getByText(title)).toBeVisible();
     await volunteer.getByRole("link", { name: title }).click();
     await expect(volunteer.getByText("Intrarea dinspre lac")).toBeVisible();
@@ -183,10 +194,13 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await expect(volunteer.locator("img[src^='blob:']").first()).toBeVisible();
     await volunteer.getByRole("button", { name: "Fotografia următoare" }).click();
     await expect(volunteer.getByAltText(title + " · 2")).toBeInViewport({ ratio: 0.9 });
-    await expect(volunteer.locator("button:has(time)")).toHaveCount(2);
+    await expect(volunteer.locator("button:has(time)")).toHaveCount(3);
     await volunteer.locator("button:has(time)").first().click();
     await volunteer.getByRole("button", { name: "Aplică", exact: true }).click();
     await expect(volunteer.getByText("Ai aplicat la tură")).toBeVisible();
+    await expect(volunteer.getByText("Suprapunere cu altă tură")).toHaveCount(1);
+    await volunteer.locator("button:has(time)").nth(1).click();
+    await expect(volunteer.getByRole("button", { name: "Aplică", exact: true })).toBeDisabled();
     await volunteer.goto(draftUrl);
     await expect(volunteer).toHaveURL("/");
 });
@@ -205,17 +219,20 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await expect(page.getByRole("article")).toHaveCount(1);
     await page.getByRole("link", { name: /O zi în parc/ }).click();
     await expect(page.getByRole("heading", { name: "O zi în parc" })).toBeVisible();
+    await page.clock.setFixedTime(new Date("2090-05-10T12:00:00"));
     await page.getByRole("button", { name: "Adaugă o tură" }).click();
-    const date = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
-    await page.getByLabel("Început").fill(date + "T10:00");
-    await page.getByLabel("Sfârșit").fill(date + "T11:00");
+    await page.locator('[data-bits-day][data-value="2090-05-14"]').click();
+    await page.getByLabel("Început", { exact: true }).fill("10:00");
+    await page.getByLabel("Sfârșit", { exact: true }).fill("11:00");
     await page.getByLabel("Locuri disponibile").fill("3");
     await page.getByRole("button", { name: "Salvează" }).click();
     await page.getByRole("button", { name: "Editează tura 1" }).click();
+    await page.locator('[data-bits-day][data-value="2090-05-15"]').click();
+    await expect(page.locator("[data-bits-day][data-selected]")).toHaveCount(1);
     await page.getByLabel("Locuri disponibile").fill("5");
     await page.getByRole("button", { name: "Salvează" }).click();
     await expect(page.getByText("5 locuri")).toBeVisible();
-    await page.clock.setFixedTime(new Date(Date.now() + 6 * 86400000));
+    await page.clock.setFixedTime(new Date("2090-05-18T12:00:00"));
     await page.getByRole("button", { name: "Detalii" }).click();
     await page.getByLabel("Titlu").fill("O zi în parc, ediția a doua");
     await page.getByRole("button", { name: "Salvează" }).click();

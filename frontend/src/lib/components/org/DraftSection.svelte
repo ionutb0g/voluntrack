@@ -9,6 +9,8 @@
 </script>
 
 <script lang="ts">
+    import { getLocalTimeZone, today, parseDate, type DateValue } from "@internationalized/date";
+    import { Calendar, Day } from "../ui/calendar/index.ts";
     import { untrack } from "svelte";
     import { ImagePlusIcon } from "@lucide/svelte";
     import {
@@ -56,10 +58,42 @@
     let locationName = $state(original.locationName);
     let photos = $state.raw(original.photos);
     let ids = $state.raw(original.coordinatorIds);
-    let start = $state(localTime(shift?.startsAt));
-    let end = $state(localTime(shift?.endsAt));
+    const minValue = today(getLocalTimeZone());
+    const existing = new Set(original.shifts.map((s) => localTime(s.startsAt).slice(0, 10)));
+    const from = localTime(shift?.startsAt);
+    const to = localTime(shift?.endsAt);
+    let date = $state<DateValue | undefined>(from ? parseDate(from.slice(0, 10)) : undefined);
+    let dates = $state<DateValue[]>([]);
+    const selected = $derived(shift ? (date ? [date] : []) : dates);
+    let start = $state(from.slice(11));
+    let end = $state(to.slice(11));
     let capacity = $state(shift?.capacity?.toString() ?? "");
-    const duration = $derived(Date.parse(end) - Date.parse(start));
+    const offset = shift
+        ? (Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86400000
+        : 0;
+    let overnight = $state(offset > 0);
+    let daysLater = $state(String(offset || 1));
+    const extraDays = $derived(overnight ? Number(daysLater) : 0);
+    const calendar = {
+        minValue,
+        locale: "ro-RO",
+        weekStartsOn: 1,
+        disableDaysOutsideMonth: true,
+        class: "mx-auto w-fit p-0 [--cell-size:min(11vw,2.25rem)]",
+    } as const;
+
+    function interval(day: DateValue) {
+        const first = day.toString();
+        const last = day.add({ days: extraDays }).toString();
+        return [new Date(first + "T" + start), new Date(last + "T" + end)] as const;
+    }
+    const estimates = $derived.by(() => {
+        if (!start || !end || !Number.isSafeInteger(extraDays)) return [];
+        return selected.map((day) => {
+            const [a, b] = interval(day);
+            return shiftGems(b.getTime() - a.getTime());
+        });
+    });
     const label = $derived(
         section === "shift" ? (shift ? "Editează tura" : "Adaugă o tură") : sections[section][0],
     );
@@ -81,11 +115,16 @@
                 return { photos };
             case "shift": {
                 const shifts = [...original.shifts];
-                shifts.splice(shift ? index : shifts.length, shift ? 1 : 0, {
-                    startsAt: new Date(start).toISOString(),
-                    endsAt: new Date(end).toISOString(),
-                    capacity: Number(capacity),
+                const added = selected.map((day) => {
+                    const [a, b] = interval(day);
+                    return {
+                        startsAt: a.toISOString(),
+                        endsAt: b.toISOString(),
+                        capacity: Number(capacity),
+                    };
                 });
+                shifts.splice(shift ? index : shifts.length, shift ? 1 : 0, ...added);
+                shifts.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
                 return { shifts };
             }
         }
@@ -112,7 +151,9 @@
         }
     }
     title={label}
-    description={sections[section][1]}
+    description={section === "shift" && !shift
+        ? "Selectează una sau mai multe zile pentru același program."
+        : sections[section][1]}
 >
     <form onsubmit={submit}>
         <Field.Group>
@@ -188,24 +229,54 @@
                     >
                 {/each}
             {:else}
-                <Field.Field
-                    ><Field.Label for="start">Început</Field.Label><Input
-                        id="start"
-                        type="datetime-local"
-                        required
-                        bind:value={start}
-                        class={field}
-                    /></Field.Field
-                >
-                <Field.Field
-                    ><Field.Label for="end">Sfârșit</Field.Label><Input
-                        id="end"
-                        type="datetime-local"
-                        required
-                        bind:value={end}
-                        class={field}
-                    /></Field.Field
-                >
+                {#snippet cell({ day }: { day: DateValue })}
+                    <Day
+                        class={[
+                            "[&[data-today]:not([data-selected])]:bg-muted! [&[data-today]:not([data-selected])]:text-foreground! data-selected:hover:text-primary-foreground!",
+                            existing.has(day.toString())
+                                ? "relative after:absolute after:bottom-0.5 after:size-1 after:rounded-full after:bg-current"
+                                : "",
+                        ]}
+                    />
+                {/snippet}
+                {#if shift}
+                    <Calendar {...calendar} type="single" bind:value={date} day={cell} />
+                {:else}
+                    <Calendar {...calendar} type="multiple" bind:value={dates} day={cell} />
+                {/if}
+                <Field.Description class="text-center" aria-live="polite">
+                    {selected.length === 1 ? "O zi selectată" : selected.length + " zile selectate"}
+                    {#if existing.size}
+                        • Zile cu ture{/if}
+                </Field.Description>
+                <div class="grid grid-cols-2 gap-3">
+                    <Field.Field>
+                        <Field.Label for="start">Început</Field.Label>
+                        <Input id="start" type="time" required bind:value={start} class={field} />
+                    </Field.Field>
+                    <Field.Field>
+                        <Field.Label for="end">Sfârșit</Field.Label>
+                        <Input id="end" type="time" required bind:value={end} class={field} />
+                    </Field.Field>
+                </div>
+                <Field.Field orientation="horizontal">
+                    <Checkbox id="overnight" bind:checked={overnight} />
+                    <Field.Label for="overnight">Se termină în altă zi</Field.Label>
+                </Field.Field>
+                {#if overnight}
+                    <Field.Field>
+                        <Field.Label for="later">Zile până la încheiere</Field.Label>
+                        <Input
+                            id="later"
+                            type="number"
+                            min="1"
+                            step="1"
+                            required
+                            bind:value={daysLater}
+                            class={field}
+                        />
+                    </Field.Field>
+                {/if}
                 <Field.Field
                     ><Field.Label for="capacity">Locuri disponibile</Field.Label><Input
                         id="capacity"
@@ -218,20 +289,28 @@
                         class={field}
                     /></Field.Field
                 >
-                {#if duration > 0}
-                    {@const gems = shiftGems(duration)}
+                {#if estimates.length && Math.min(...estimates) > 0}
+                    {@const gems = Math.min(...estimates)}
                     <Field.Description
-                        >{gems}
+                        >{gems}{#if gems !== Math.max(...estimates)}–{Math.max(...estimates)}{/if}
                         {gems === 1 ? "diamant" : "diamante"} pentru tura completă</Field.Description
                     >
                 {/if}
             {/if}
             {#if error}<Field.Error>{error}</Field.Error>{/if}
-            <div class="flex justify-end gap-3">
+            <div class="sticky bottom-0 flex justify-end gap-3 bg-popover py-2">
                 <Button variant="outline" class="h-11 text-sm" disabled={busy} onclick={close}
                     >Anulează</Button
                 >
-                <Button type="submit" class="h-11 text-sm" disabled={busy}>Salvează</Button>
+                <Button
+                    type="submit"
+                    class="h-11 text-sm"
+                    disabled={busy || (section === "shift" && !selected.length)}
+                >
+                    {section === "shift" && !shift && selected.length > 1
+                        ? "Adaugă " + selected.length + " ture"
+                        : "Salvează"}
+                </Button>
             </div>
         </Field.Group>
     </form>
