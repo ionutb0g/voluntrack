@@ -1,26 +1,36 @@
 # Activity access
 
-## GET /api/organisations/{id}/activities/
+## GET /api/organisations/{org_id}/activities/
 
-Return the organisation name and upcoming activity cards in the same order as
-the volunteer feed. An organisation account sees its own activities. A personal
-account needs an active coordinator membership and sees only its assignments.
-A membership without assignments returns an empty list. Reject requests outside
-the account's workspaces with 403.
+Return the organisation ID, name, assigned published activity cards and schedule.
+Include active, upcoming and past shifts so attendance and feedback remain
+accessible after checkout. The volunteer Explore feed still omits ended shifts.
+An owner sees its own organisation. A volunteer needs an active membership and
+sees only the activities they coordinate. Return 403 outside the caller's
+workspaces. Never include drafts.
+
+A membership without assignments returns
 
 ```json
 {
+    "id": "7",
     "name": "Green Streets",
-    "activities": []
+    "activities": [],
+    "schedule": []
 }
 ```
 
-## GET /api/activities/{id}/
+Each schedule row carries its shift ID, activity ID, activity title and location,
+UTC start and end, capacity, and counts of confirmed, pending and waitlisted
+applications. The client groups these rows by activity and computes the shortcut
+window from the shift times. See `Workspace` and `ManagedShift` in OpenAPI.
+
+## GET /api/activities/{activity_id}/
 
 Include the boolean `isCoordinator` for the current volunteer. Keep assigned
 activities visible in Explore and show their shifts as read-only.
 
-## POST /api/shifts/{id}/apply/
+## POST /api/shifts/{shift_id}/apply/
 
 Only a volunteer may apply. Check the coordinator assignments for the shift's
 activity before applying or joining its waitlist. Reject self-participation
@@ -57,15 +67,36 @@ These proposed endpoints use the organisation from the signed-in session.
 
 ## Coordinator shift review
 
-Include upcoming and active shifts on assigned activities with start and end times,
+Include historical, upcoming and active shifts on assigned activities with start and end times,
 capacity and counts for pending, confirmed and waitlisted volunteers. Restrict
 both operations below to current members assigned to the shift's activity.
 Verify the organisation, activity and shift belong together.
 
-- `GET /api/coordinator/shifts/{shift_id}/applications/` returns volunteer ID, display name, status and waitlist position. Omit withdrawn applications.
+- `GET /api/coordinator/shifts/{shift_id}/applications/` returns volunteer ID, display name, status and waitlist position, plus attendance or null. The row ID identifies the volunteer. Omit withdrawn applications.
 - `PATCH /api/coordinator/shifts/{shift_id}/applications/{volunteer_id}/` accepts a status of `confirmed` or `declined` for pending and waitlisted applications. Clear the waitlist position after a decision.
 
 Check the current application state and shift end time in the same transaction
 as the update. For confirmations, lock the shift and recheck capacity, conflicting
 applications and self-participation. Return 409 on a stale decision or a full shift.
 The volunteer's shift list and the coordinator's roster should reflect the same record.
+
+## Invitation and profile examples
+
+Post `{"email":"alex@example.test"}` to the invitation collection. Return the
+invited volunteer's ID, name and normalized email. Use the same shape for sent
+invitations. Received invitations expose only organisation ID and name.
+`POST /api/me/coordinator-invitations/7/accept/` accepts `{}` and returns the
+updated volunteer account. Recheck the pending invitation in the write
+transaction. An accepted invitation cannot be revoked. A removed member must
+be invited again to rejoin.
+
+To update the organisation photo, use the same credentials as the
+[publishing upload example](publishing.md#edit-sequence).
+
+```sh
+curl -X PATCH "$API/org/profile/" -b "$COOKIES" -H "X-CSRFToken: $CSRF" \
+  -F 'logo=@logo.png;type=image/png'
+```
+
+Return the updated profile including the new `logoUrl`. The client currently
+edits only this field.

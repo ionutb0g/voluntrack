@@ -1,0 +1,3710 @@
+openapi: 3.1.0
+info:
+    title: Voluntrack frontend API
+    version: 0.1.0
+    description:
+        Proposed Django contract for the SvelteKit client. Read README.md and the linked domain rules
+        before implementation. Paths are relative to /api/. Examples are illustrative snapshots.
+servers:
+    - url: /api
+security:
+    - session: []
+tags:
+    - name: Session
+      description: Public registration and login, session management.
+    - name: Volunteer
+      description:
+          Personal accounts including volunteers with coordinator memberships. Published details are also
+          readable by owners.
+    - name: Organisation
+      description: Signed-in organisation account only.
+    - name: Publishing
+      description: Signed-in organisation managing its own activities.
+    - name: Coordinator
+      description: Current membership and activity assignment required, except for the organisation workspace listing.
+    - name: Attendance
+      description: Volunteer self-service and assigned coordinator review.
+    - name: Challenges
+      description: Assigned coordinators only.
+    - name: Gems
+      description: Volunteer balances by organisation.
+paths:
+    /auth/csrf/:
+        get:
+            tags:
+                - Session
+            operationId: getCsrf
+            summary: Issue a CSRF cookie and matching token
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Csrf"
+                            example:
+                                csrfToken: example-csrf-token
+            security: []
+    /auth/register/:
+        post:
+            tags:
+                - Session
+            operationId: register
+            summary: Create a volunteer and begin a session
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/VolunteerAccount"
+                            example:
+                                id: "12"
+                                name: Alex Popa
+                                email: alex@example.test
+                                accountType: volunteer
+                                coordinatorOrganizations: []
+                "400":
+                    $ref: "#/components/responses/E400"
+                "403":
+                    $ref: "#/components/responses/E403"
+            security: []
+            description:
+                Unique normalized email across account types. Duplicate registration returns 400. Only platform
+                administrators provision organisation accounts.
+            parameters:
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Registration"
+                        example:
+                            name: Alex Popa
+                            email: alex@example.test
+                            password: example-password
+    /auth/login/:
+        post:
+            tags:
+                - Session
+            operationId: login
+            summary: Sign in with email and password
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Account"
+                            example:
+                                id: "12"
+                                name: Alex Popa
+                                email: alex@example.test
+                                accountType: volunteer
+                                coordinatorOrganizations: []
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            security: []
+            description: Return the role-specific account and set the session cookie. Rotate the CSRF token.
+            parameters:
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Login"
+                        example:
+                            email: alex@example.test
+                            password: example-password
+    /auth/me/:
+        get:
+            tags:
+                - Session
+            operationId: getMe
+            summary: Read the current account and active memberships
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Account"
+                            example:
+                                id: "12"
+                                name: Alex Popa
+                                email: alex@example.test
+                                accountType: volunteer
+                                coordinatorOrganizations: []
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+    /auth/logout/:
+        post:
+            tags:
+                - Session
+            operationId: logout
+            summary: End the current session
+            responses:
+                "204":
+                    description: Success. Empty body.
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            parameters:
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /activities/:
+        get:
+            tags:
+                - Volunteer
+            operationId: explore
+            summary: List published activities with unfinished shifts
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/ActivityCard"
+                            example:
+                                - id: "42"
+                                  title: Community garden
+                                  description: Plant flowers and sort gardening tools.
+                                  imageUrl: /media/garden.webp
+                                  distanceKm: null
+                                  organisation:
+                                      id: "7"
+                                      name: Green Streets
+                                      logoUrl: null
+                                  likes: 457
+                                  startsAt: "2027-04-15T06:00:00Z"
+                                  endsAt: "2027-04-15T07:35:00Z"
+                                  shiftsCount: 1
+                                  maxGems: 10
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            description:
+                Order by earliest non-full shift, falling back to earliest remaining shift. Exclude ended
+                shifts from card totals. Return an unpaginated array for this release.
+    /activities/{activity_id}/:
+        get:
+            tags:
+                - Volunteer
+            operationId: activityDetail
+            summary: Read a published activity and personalised shifts
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ActivityDetail"
+                            example:
+                                id: "42"
+                                title: Community garden
+                                description: Plant flowers and sort gardening tools.
+                                imageUrl: /media/garden.webp
+                                distanceKm: null
+                                organisation:
+                                    id: "7"
+                                    name: Green Streets
+                                    logoUrl: null
+                                locationName: Park entrance
+                                isCoordinator: false
+                                coordinators:
+                                    - id: "9"
+                                      name: Ioana Dumitru
+                                      avatarUrl: null
+                                shifts:
+                                    - id: "73"
+                                      startsAt: "2027-04-15T06:00:00Z"
+                                      endsAt: "2027-04-15T07:35:00Z"
+                                      capacity: 7
+                                      spotsLeft: 6
+                                      gems: 10
+                                      myApplication: null
+                                      conflict: null
+                                      attendance: null
+                                challengeBudget: 100
+                                challenges:
+                                    - id: "18"
+                                      title: Tool sorting
+                                      description: Sort tools into labelled boxes.
+                                      gems: 30
+                                      completed: false
+                                unreadUpdates: 0
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            description:
+                Any signed-in account. Include completed shifts in chronological order. isCoordinator is
+                activity-specific. Never return another volunteer’s attendance or challenge recipients here.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+    /organisations/{org_id}/:
+        get:
+            tags:
+                - Volunteer
+            operationId: organisationPreview
+            summary: Preview a public organisation
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/OrganisationProfile"
+                            example:
+                                id: "7"
+                                name: Green Streets
+                                logoUrl: null
+                                about: Community gardening group
+                                city: București
+                                foundedYear: 2016
+                                likes: 457
+                                volunteerCount: 1240
+                                upcomingActivities:
+                                    - id: "42"
+                                      title: Community garden
+                                      startsAt: "2027-04-15T06:00:00Z"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            parameters:
+                - in: path
+                  name: org_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "7"
+    /coordinators/{coordinator_id}/:
+        get:
+            tags:
+                - Volunteer
+            operationId: coordinatorPreview
+            summary: Preview a coordinator
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/CoordinatorProfile"
+                            example:
+                                id: "9"
+                                name: Ioana Dumitru
+                                avatarUrl: null
+                                bio: Community organiser
+                                joinedYear: 2022
+                                activitiesCoordinated: 7
+                                volunteersGuided: 60
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            parameters:
+                - in: path
+                  name: coordinator_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "9"
+    /me/shifts/:
+        get:
+            tags:
+                - Volunteer
+            operationId: myShifts
+            summary: List active applications on unfinished shifts
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/MySchedule"
+                            example:
+                                nextUp:
+                                    shift:
+                                        id: "73"
+                                        startsAt: "2027-04-15T06:00:00Z"
+                                        endsAt: "2027-04-15T07:35:00Z"
+                                        capacity: 7
+                                        spotsLeft: 6
+                                        gems: 10
+                                        myApplication:
+                                            status: confirmed
+                                            waitlistPosition: null
+                                        conflict: null
+                                        attendance: null
+                                    activity:
+                                        id: "42"
+                                        title: Community garden
+                                        imageUrl: /media/garden.webp
+                                        locationName: Park entrance
+                                        organisationName: Green Streets
+                                    unreadUpdates: 0
+                                    otherShiftsInActivity: 0
+                                upcoming: []
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            description:
+                nextUp is removed from upcoming. Include pending, confirmed and waitlisted applications
+                only.
+            parameters:
+                - in: query
+                  name: upcoming
+                  schema:
+                      type: integer
+                      enum:
+                          - 1
+                      default: 1
+                  example: 1
+    /me/shifts/next/:
+        get:
+            tags:
+                - Volunteer
+            operationId: nextShift
+            summary: Get the next confirmed shift or JSON null
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                anyOf:
+                                    - $ref: "#/components/schemas/MyShift"
+                                    - type: "null"
+                            example:
+                                shift:
+                                    id: "73"
+                                    startsAt: "2027-04-15T06:00:00Z"
+                                    endsAt: "2027-04-15T07:35:00Z"
+                                    capacity: 7
+                                    spotsLeft: 6
+                                    gems: 10
+                                    myApplication:
+                                        status: confirmed
+                                        waitlistPosition: null
+                                    conflict: null
+                                    attendance: null
+                                activity:
+                                    id: "42"
+                                    title: Community garden
+                                    imageUrl: /media/garden.webp
+                                    locationName: Park entrance
+                                    organisationName: Green Streets
+                                unreadUpdates: 0
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            description: Exclude checked-out and ended shifts. Return null if none.
+    /shifts/{shift_id}/apply/:
+        post:
+            tags:
+                - Volunteer
+            operationId: apply
+            summary: Apply or join the waitlist
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Application"
+                            example:
+                                status: pending
+                                waitlistPosition: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Only unassigned volunteers on unfinished shifts. Return pending when places remain or waitlisted
+                with a one-based position if full. Reject overlaps across all organisations with 409.
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /shifts/{shift_id}/withdraw/:
+        post:
+            tags:
+                - Volunteer
+            operationId: withdraw
+            summary: Withdraw a pending or waitlisted application
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Application"
+                            example:
+                                status: withdrawn
+                                waitlistPosition: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /org/profile/:
+        get:
+            tags:
+                - Organisation
+            operationId: ownProfile
+            summary: Read the signed-in organisation profile
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/OwnProfile"
+                            example:
+                                id: "7"
+                                name: Green Streets
+                                logoUrl: null
+                                about: Community gardening group
+                                city: București
+                                foundedYear: 2016
+                                likes: 457
+                                volunteerCount: 1240
+                                email: office@example.test
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+        patch:
+            tags:
+                - Organisation
+            operationId: replaceLogo
+            summary: Replace the organisation logo
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/OwnProfile"
+                            example:
+                                id: "7"
+                                name: Green Streets
+                                logoUrl: /media/logo.webp
+                                about: Community gardening group
+                                city: București
+                                foundedYear: 2016
+                                likes: 457
+                                volunteerCount: 1240
+                                email: office@example.test
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "409":
+                    $ref: "#/components/responses/E409"
+                "413":
+                    $ref: "#/components/responses/E413"
+                "415":
+                    $ref: "#/components/responses/E415"
+            parameters:
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    multipart/form-data:
+                        schema:
+                            $ref: "#/components/schemas/LogoUpload"
+    /org/coordinators/:
+        get:
+            tags:
+                - Organisation
+            operationId: roster
+            summary: List current coordinator memberships
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/Person"
+                            example:
+                                - id: "9"
+                                  name: Ioana Dumitru
+                                  avatarUrl: null
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+    /org/coordinators/{volunteer_id}/:
+        delete:
+            tags:
+                - Organisation
+            operationId: removeCoordinator
+            summary: End membership and remove assignments
+            responses:
+                "204":
+                    description: Success. Empty body.
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Preserve the volunteer account. Reject with 409 if any unfinished shift would lose its last
+                coordinator.
+            parameters:
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+    /org/coordinator-invitations/:
+        get:
+            tags:
+                - Organisation
+            operationId: sentInvites
+            summary: List pending invitations sent by this organisation
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/InvitedVolunteer"
+                            example:
+                                - id: "12"
+                                  name: Alex Popa
+                                  email: alex@example.test
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+        post:
+            tags:
+                - Organisation
+            operationId: inviteCoordinator
+            summary: Invite an existing volunteer by email
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/InvitedVolunteer"
+                            example:
+                                id: "12"
+                                name: Alex Popa
+                                email: alex@example.test
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Trim and lowercase email. Unknown volunteer returns 404. Existing membership or pending
+                invitation returns 409. No access until acceptance.
+            parameters:
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/InvitationInput"
+                        example:
+                            email: alex@example.test
+    /org/coordinator-invitations/{volunteer_id}/:
+        delete:
+            tags:
+                - Organisation
+            operationId: revokeInvite
+            summary: Revoke a pending invitation
+            responses:
+                "204":
+                    description: Success. Empty body.
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description: A concurrent acceptance wins if committed first. Revocation then returns 409.
+            parameters:
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+    /me/coordinator-invitations/:
+        get:
+            tags:
+                - Volunteer
+            operationId: receivedInvites
+            summary: List my pending coordinator invitations
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/OrganisationRef"
+                            example:
+                                - id: "7"
+                                  name: Green Streets
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+    /me/coordinator-invitations/{org_id}/accept/:
+        post:
+            tags:
+                - Volunteer
+            operationId: acceptInvite
+            summary: Activate membership for the invited caller
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/VolunteerAccount"
+                            example:
+                                id: "12"
+                                name: Alex Popa
+                                email: alex@example.test
+                                accountType: volunteer
+                                coordinatorOrganizations:
+                                    - id: "7"
+                                      name: Green Streets
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - in: path
+                  name: org_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "7"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /org/activities/:
+        get:
+            tags:
+                - Publishing
+            operationId: orgActivities
+            summary: List owned drafts and published activities
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/ActivitySummary"
+                            example:
+                                - id: "42"
+                                  title: Community garden
+                                  draft: false
+                                  count: 1
+                                  start: "2027-04-15T06:00:00Z"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            description:
+                Drafts by last edit descending, then published activities by earliest shift ascending. start
+                is null if no shifts exist.
+        post:
+            tags:
+                - Publishing
+            operationId: createDraft
+            summary: Create a private draft
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/DraftCreated"
+                            example:
+                                id: "42"
+                                revision: 1
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateDraft"
+                        example:
+                            title: Community garden
+    /org/activities/{activity_id}/:
+        get:
+            tags:
+                - Publishing
+            operationId: orgActivity
+            summary: Load an owned activity for editing or viewing
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                oneOf:
+                                    - $ref: "#/components/schemas/Draft"
+                                    - $ref: "#/components/schemas/PublishedDetail"
+                            example:
+                                id: "42"
+                                revision: 4
+                                status: draft
+                                title: Community garden
+                                description: Plant flowers and sort gardening tools.
+                                locationName: Park entrance
+                                challengeBudget: 100
+                                coordinatorIds:
+                                    - "9"
+                                shifts:
+                                    - startsAt: "2027-04-15T06:00:00Z"
+                                      endsAt: "2027-04-15T07:35:00Z"
+                                      capacity: 7
+                                cover: null
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            description: Drafts are private. Published records are read-only.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+        patch:
+            tags:
+                - Publishing
+            operationId: editDraft
+            summary: Update one or more draft fields
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Draft"
+                            example:
+                                id: "42"
+                                revision: 5
+                                status: draft
+                                title: Community garden
+                                description: Plant flowers and sort gardening tools.
+                                locationName: Park entrance
+                                challengeBudget: 100
+                                coordinatorIds:
+                                    - "9"
+                                shifts:
+                                    - startsAt: "2027-04-15T06:00:00Z"
+                                      endsAt: "2027-04-15T07:35:00Z"
+                                      capacity: 7
+                                cover: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+                "413":
+                    $ref: "#/components/responses/E413"
+                "415":
+                    $ref: "#/components/responses/E415"
+            description:
+                "Send the current revision. Replace arrays as a unit. Send cover: null to remove or use
+                multipart to replace. Increment the revision on success."
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/DraftPatch"
+                        example:
+                            revision: 4
+                            challengeBudget: 100
+                            coordinatorIds:
+                                - "9"
+                            shifts:
+                                - startsAt: "2027-04-15T06:00:00Z"
+                                  endsAt: "2027-04-15T07:35:00Z"
+                                  capacity: 7
+                    multipart/form-data:
+                        schema:
+                            $ref: "#/components/schemas/CoverUpload"
+        delete:
+            tags:
+                - Publishing
+            operationId: deleteDraft
+            summary: Permanently delete an owned draft
+            responses:
+                "204":
+                    description: Success. Empty body.
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+                "412":
+                    description: If-Match revision is stale.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                            example:
+                                error: Stale revision.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - $ref: "#/components/parameters/CsrfHeader"
+                - in: header
+                  name: If-Match
+                  required: true
+                  schema:
+                      type: string
+                      pattern: ^"[0-9]+"$
+                  example: '"4"'
+                  description: Quoted draft revision. Reject a mismatch with 412.
+    /org/activities/{activity_id}/publish/:
+        post:
+            tags:
+                - Publishing
+            operationId: publishDraft
+            summary: Publish a complete draft atomically
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Published"
+                            example:
+                                id: "42"
+                                status: published
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Validate assignment, budget and every shift. Publishing preserves the activity ID, assigns
+                stable shift IDs and ends draft editing. Stale revision or already published returns 409.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Revision"
+                        example:
+                            revision: 4
+    /organisations/{org_id}/activities/:
+        get:
+            tags:
+                - Coordinator
+            operationId: workspace
+            summary: Read assigned activities and shift counts
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Workspace"
+                            example:
+                                id: "7"
+                                name: Green Streets
+                                activities:
+                                    - id: "42"
+                                      title: Community garden
+                                      description: Plant flowers and sort gardening tools.
+                                      imageUrl: /media/garden.webp
+                                      distanceKm: null
+                                      organisation:
+                                          id: "7"
+                                          name: Green Streets
+                                          logoUrl: null
+                                      likes: 457
+                                      startsAt: "2027-04-15T06:00:00Z"
+                                      endsAt: "2027-04-15T07:35:00Z"
+                                      shiftsCount: 1
+                                      maxGems: 10
+                                schedule:
+                                    - id: "73"
+                                      activityId: "42"
+                                      title: Community garden
+                                      locationName: Park entrance
+                                      startsAt: "2027-04-15T06:00:00Z"
+                                      endsAt: "2027-04-15T07:35:00Z"
+                                      capacity: 7
+                                      confirmedCount: 1
+                                      pendingCount: 1
+                                      waitlistCount: 0
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            description:
+                "Organisation owners see their own activities. Members see only assignments. Include historical
+                shifts for attendance and feedback. Empty workspaces return activities: [] and schedule: []."
+            parameters:
+                - in: path
+                  name: org_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "7"
+    /coordinator/shifts/{shift_id}/applications/:
+        get:
+            tags:
+                - Coordinator
+            operationId: shiftRoster
+            summary: List applications and attendance
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/Applicant"
+                            example:
+                                - id: "12"
+                                  name: Alex Popa
+                                  status: pending
+                                  waitlistPosition: null
+                                  attendance: null
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            description:
+                Assigned coordinators only. Include declined records. Omit withdrawn records. Ended shifts
+                stay readable.
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+    /coordinator/shifts/{shift_id}/applications/{volunteer_id}/:
+        patch:
+            tags:
+                - Coordinator
+            operationId: reviewApplication
+            summary: Confirm or decline an outstanding application
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Application"
+                            example:
+                                status: confirmed
+                                waitlistPosition: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Pending and waitlisted applications only. At confirmation recheck capacity, conflicts, assignment
+                and end time atomically.
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Decision"
+                        example:
+                            status: confirmed
+    /shifts/{shift_id}/clock-in/:
+        post:
+            tags:
+                - Attendance
+            operationId: clockIn
+            summary: Request validation of a confirmed shift
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Attendance"
+                            example:
+                                requestedAt: "2027-04-15T05:58:00Z"
+                                rejected: false
+                                clockedInAt: null
+                                clockedOutAt: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Volunteer only. From five minutes before start, inclusive, until end, exclusive. Retry after
+                rejection. Pending requests earn nothing.
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /shifts/{shift_id}/clock-out/:
+        post:
+            tags:
+                - Attendance
+            operationId: clockOut
+            summary: End my validated attendance
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Attendance"
+                            example:
+                                requestedAt: "2027-04-15T05:58:00Z"
+                                rejected: false
+                                clockedInAt: "2027-04-15T06:00:00Z"
+                                clockedOutAt: "2027-04-15T07:35:00Z"
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /coordinator/shifts/{shift_id}/attendance/{volunteer_id}/validate/:
+        post:
+            tags:
+                - Attendance
+            operationId: validateAttendance
+            summary: Approve a pending request
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Attendance"
+                            example:
+                                requestedAt: "2027-04-15T05:58:00Z"
+                                rejected: false
+                                clockedInAt: "2027-04-15T06:00:00Z"
+                                clockedOutAt: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Assigned coordinator. If omitted, use the scheduled start for early arrivals and server
+                validation time for late arrivals. See attendance.md for edit bounds.
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Validation"
+                        example: {}
+    /coordinator/shifts/{shift_id}/attendance/{volunteer_id}/reject/:
+        post:
+            tags:
+                - Attendance
+            operationId: rejectAttendance
+            summary: Reject a pending request without cancelling the place
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Attendance"
+                            example:
+                                requestedAt: "2027-04-15T05:58:00Z"
+                                rejected: true
+                                clockedInAt: null
+                                clockedOutAt: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /coordinator/shifts/{shift_id}/attendance/{volunteer_id}/:
+        patch:
+            tags:
+                - Attendance
+            operationId: editAttendance
+            summary: Adjust an open validated start
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Attendance"
+                            example:
+                                requestedAt: "2027-04-15T05:58:00Z"
+                                rejected: false
+                                clockedInAt: "2027-04-15T06:00:00Z"
+                                clockedOutAt: null
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/StartCorrection"
+                        example:
+                            clockedInAt: "2027-04-15T06:00:00Z"
+    /coordinator/shifts/{shift_id}/attendance/{volunteer_id}/clock-out/:
+        post:
+            tags:
+                - Attendance
+            operationId: endAttendance
+            summary: End a volunteer’s validated attendance
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Attendance"
+                            example:
+                                requestedAt: "2027-04-15T05:58:00Z"
+                                rejected: false
+                                clockedInAt: "2027-04-15T06:00:00Z"
+                                clockedOutAt: "2027-04-15T07:35:00Z"
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Empty"
+                        example: {}
+    /coordinator/shifts/{shift_id}/attendance/{volunteer_id}/feedback/:
+        post:
+            tags:
+                - Attendance
+            operationId: giveFeedback
+            summary: Record one final vote per completed attendance
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Feedback"
+                            example:
+                                vote: positive
+                                coordinatorId: "9"
+                                createdAt: "2027-04-15T07:40:00Z"
+                                gems: 10
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Assigned coordinator only. Require positive worked time. Positive adds 10. Negative deducts
+                min(10, attendance credit). First vote wins. Reject subsequent votes with 409.
+            parameters:
+                - in: path
+                  name: shift_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "73"
+                - in: path
+                  name: volunteer_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "12"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/Vote"
+                        example:
+                            vote: positive
+    /coordinator/activities/{activity_id}/challenges/:
+        get:
+            tags:
+                - Challenges
+            operationId: challengeBoard
+            summary: Read the budget, challenges and eligible volunteers
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ChallengeBoard"
+                            example:
+                                challengeBudget: 100
+                                challenges:
+                                    - id: "18"
+                                      revision: 1
+                                      title: Tool sorting
+                                      description: Sort tools into labelled boxes.
+                                      gems: 30
+                                      awards: []
+                                eligible:
+                                    - id: "12"
+                                      name: Alex Popa
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+        post:
+            tags:
+                - Challenges
+            operationId: createChallenge
+            summary: Allocate a reward per participant
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ManagedChallenge"
+                            example:
+                                id: "18"
+                                revision: 1
+                                title: Tool sorting
+                                description: Sort tools into labelled boxes.
+                                gems: 30
+                                awards: []
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description: Lock the activity and check total allocation before committing. Zero budget disables creation.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/CreateChallenge"
+                        example:
+                            title: Tool sorting
+                            description: Sort tools into labelled boxes.
+                            gems: 30
+    /coordinator/activities/{activity_id}/challenges/{challenge_id}/:
+        patch:
+            tags:
+                - Challenges
+            operationId: editChallenge
+            summary: Replace unawarded challenge terms
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/ManagedChallenge"
+                            example:
+                                id: "18"
+                                revision: 2
+                                title: Tool sorting
+                                description: Sort tools into labelled boxes.
+                                gems: 30
+                                awards: []
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                Recalculate allocation including the replacement value. Stale revision or existing awards
+                returns 409.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - in: path
+                  name: challenge_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "18"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/EditChallenge"
+                        example:
+                            revision: 1
+                            title: Tool sorting
+                            description: Sort tools into labelled boxes.
+                            gems: 30
+        delete:
+            tags:
+                - Challenges
+            operationId: deleteChallenge
+            summary: Release an unawarded challenge allocation
+            responses:
+                "204":
+                    description: Success. Empty body.
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+                "412":
+                    description: If-Match revision is stale.
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                            example:
+                                error: Stale revision.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - in: path
+                  name: challenge_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "18"
+                - $ref: "#/components/parameters/CsrfHeader"
+                - in: header
+                  name: If-Match
+                  required: true
+                  schema:
+                      type: string
+                      pattern: ^"[0-9]+"$
+                  example: '"1"'
+                  description: Quoted draft revision. Reject a mismatch with 412.
+    /coordinator/activities/{activity_id}/challenges/{challenge_id}/awards/:
+        post:
+            tags:
+                - Challenges
+            operationId: awardChallenge
+            summary: Confirm completion for selected volunteers
+            responses:
+                "201":
+                    description: Created.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/Award"
+                            example:
+                                - userId: "12"
+                                  coordinatorId: "9"
+                                  at: "2027-04-15T07:20:00Z"
+                "400":
+                    $ref: "#/components/responses/E400"
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+                "404":
+                    $ref: "#/components/responses/E404"
+                "409":
+                    $ref: "#/components/responses/E409"
+            description:
+                All or nothing. Require validated attendance for this activity. Unique per challenge and
+                volunteer across shifts. First award freezes terms. Duplicate or stale submission returns 409.
+            parameters:
+                - in: path
+                  name: activity_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "42"
+                - in: path
+                  name: challenge_id
+                  required: true
+                  schema:
+                      $ref: "#/components/schemas/Id"
+                  example: "18"
+                - $ref: "#/components/parameters/CsrfHeader"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/AwardBatch"
+                        example:
+                            revision: 1
+                            userIds:
+                                - "12"
+    /me/gems/:
+        get:
+            tags:
+                - Gems
+            operationId: gemBalances
+            summary: List my organisation balances and credits
+            responses:
+                "200":
+                    description: Success.
+                    content:
+                        application/json:
+                            schema:
+                                type: array
+                                items:
+                                    $ref: "#/components/schemas/Balance"
+                            example:
+                                - id: "7"
+                                  name: Green Streets
+                                  gems: 40
+                                  entries:
+                                      - kind: shift
+                                        title: Community garden
+                                        at: "2027-04-15T07:35:00Z"
+                                        attendance: 10
+                                        feedback: 0
+                                      - kind: challenge
+                                        title: Community garden
+                                        at: "2027-04-15T07:20:00Z"
+                                        challenge: Tool sorting
+                                        gems: 30
+                "401":
+                    $ref: "#/components/responses/E401"
+                "403":
+                    $ref: "#/components/responses/E403"
+            description:
+                Newest entries first within each organisation. Include zero balances with history. Return
+                [] before any credits.
+components:
+    securitySchemes:
+        session:
+            type: apiKey
+            in: cookie
+            name: sessionid
+    parameters:
+        CsrfHeader:
+            in: header
+            name: X-CSRFToken
+            required: true
+            schema:
+                type: string
+            description: Current token from GET /auth/csrf/. Refresh after login or registration.
+            example: example-csrf-token
+    responses:
+        E400:
+            description: Invalid fields or malformed request.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: Invalid fields or malformed request.
+        E401:
+            description: Session missing or expired, or invalid credentials.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: Session missing or expired, or invalid credentials.
+        E403:
+            description: Missing permission or invalid CSRF token.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: Missing permission or invalid CSRF token.
+        E404:
+            description: Resource absent or private to another organisation.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: Resource absent or private to another organisation.
+        E409:
+            description: State changed, duplicate, overlap or capacity conflict. Refresh before retrying.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: State changed, duplicate, overlap or capacity conflict. Refresh before retrying.
+        E413:
+            description: Upload exceeds the allowed size.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: Upload exceeds the allowed size.
+        E415:
+            description: Unsupported media type.
+            content:
+                application/json:
+                    schema:
+                        $ref: "#/components/schemas/Error"
+                    example:
+                        error: Unsupported media type.
+    schemas:
+        Id:
+            type: string
+            examples:
+                - "42"
+            minLength: 1
+            description:
+                Opaque identifier. Serialize integer primary keys as strings. Use only in the resource scope
+                that returned it.
+        Error:
+            type: object
+            properties:
+                error:
+                    type: string
+                    examples:
+                        - The request could not be completed.
+            required:
+                - error
+        Empty:
+            type: object
+            maxProperties: 0
+        Csrf:
+            type: object
+            properties:
+                csrfToken:
+                    type: string
+                    examples:
+                        - example-csrf-token
+            required:
+                - csrfToken
+        Login:
+            type: object
+            properties:
+                email:
+                    type: string
+                    examples:
+                        - alex@example.test
+                    format: email
+                password:
+                    type: string
+                    examples:
+                        - example-password
+                    format: password
+                    writeOnly: true
+            required:
+                - email
+                - password
+            additionalProperties: false
+        Registration:
+            type: object
+            properties:
+                name:
+                    type: string
+                    examples:
+                        - Alex Popa
+                    pattern: \S
+                email:
+                    type: string
+                    examples:
+                        - alex@example.test
+                    format: email
+                password:
+                    type: string
+                    examples:
+                        - example-password
+                    format: password
+                    writeOnly: true
+                    minLength: 8
+            required:
+                - name
+                - email
+                - password
+            additionalProperties: false
+        OrganisationRef:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+            required:
+                - id
+                - name
+        VolunteerAccount:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "12"
+                name:
+                    type: string
+                    examples:
+                        - Alex Popa
+                email:
+                    type: string
+                    examples:
+                        - alex@example.test
+                    format: email
+                accountType:
+                    type: string
+                    enum:
+                        - volunteer
+                coordinatorOrganizations:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/OrganisationRef"
+            required:
+                - id
+                - name
+                - email
+                - accountType
+                - coordinatorOrganizations
+            examples:
+                - id: "12"
+                  name: Alex Popa
+                  email: alex@example.test
+                  accountType: volunteer
+                  coordinatorOrganizations: []
+        OrganisationAccount:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+                email:
+                    type: string
+                    examples:
+                        - office@example.test
+                    format: email
+                accountType:
+                    type: string
+                    enum:
+                        - organisation
+                organisationId:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+            required:
+                - id
+                - name
+                - email
+                - accountType
+                - organisationId
+        Account:
+            oneOf:
+                - $ref: "#/components/schemas/VolunteerAccount"
+                - $ref: "#/components/schemas/OrganisationAccount"
+        Organisation:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+                logoUrl:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - /media/logo.webp
+                        - type: "null"
+            required:
+                - id
+                - name
+                - logoUrl
+        Person:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "9"
+                name:
+                    type: string
+                    examples:
+                        - Ioana Dumitru
+                avatarUrl:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - /media/logo.webp
+                        - type: "null"
+            required:
+                - id
+                - name
+                - avatarUrl
+        OrganisationProfile:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+                logoUrl:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - /media/logo.webp
+                        - type: "null"
+                about:
+                    type: string
+                    examples:
+                        - Community gardening group
+                city:
+                    type: string
+                    examples:
+                        - București
+                foundedYear:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 2016
+                likes:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 457
+                volunteerCount:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 1240
+                upcomingActivities:
+                    type: array
+                    items:
+                        type: object
+                        properties:
+                            id:
+                                $ref: "#/components/schemas/Id"
+                                examples:
+                                    - "42"
+                            title:
+                                type: string
+                                examples:
+                                    - Community garden
+                                pattern: \S
+                            startsAt:
+                                type: string
+                                examples:
+                                    - "2027-04-15T06:00:00Z"
+                                format: date-time
+                        required:
+                            - id
+                            - title
+                            - startsAt
+            required:
+                - id
+                - name
+                - logoUrl
+                - about
+                - city
+                - foundedYear
+                - likes
+                - volunteerCount
+                - upcomingActivities
+        OwnProfile:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+                logoUrl:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - /media/logo.webp
+                        - type: "null"
+                about:
+                    type: string
+                    examples:
+                        - Community gardening group
+                city:
+                    type: string
+                    examples:
+                        - București
+                foundedYear:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 2016
+                likes:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 457
+                volunteerCount:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 1240
+                email:
+                    type: string
+                    examples:
+                        - office@example.test
+                    format: email
+            required:
+                - id
+                - name
+                - logoUrl
+                - about
+                - city
+                - foundedYear
+                - likes
+                - volunteerCount
+                - email
+        CoordinatorProfile:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "9"
+                name:
+                    type: string
+                    examples:
+                        - Ioana Dumitru
+                avatarUrl:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - /media/logo.webp
+                        - type: "null"
+                bio:
+                    type: string
+                    examples:
+                        - Community organiser
+                joinedYear:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 2022
+                activitiesCoordinated:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 7
+                volunteersGuided:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 60
+            required:
+                - id
+                - name
+                - avatarUrl
+                - bio
+                - joinedYear
+                - activitiesCoordinated
+                - volunteersGuided
+        InvitedVolunteer:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "12"
+                name:
+                    type: string
+                    examples:
+                        - Alex Popa
+                email:
+                    type: string
+                    examples:
+                        - alex@example.test
+                    format: email
+            required:
+                - id
+                - name
+                - email
+        LogoUpload:
+            type: object
+            properties:
+                logo:
+                    type: string
+                    format: binary
+                    description: JPEG, PNG or WebP, up to 5 MiB.
+            required:
+                - logo
+            additionalProperties: false
+        DraftShift:
+            type: object
+            properties:
+                startsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+                    format: date-time
+                endsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:35:00Z"
+                    format: date-time
+                capacity:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 7
+            required:
+                - startsAt
+                - endsAt
+                - capacity
+        Draft:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 4
+                status:
+                    type: string
+                    enum:
+                        - draft
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Plant flowers and sort gardening tools.
+                locationName:
+                    type: string
+                    examples:
+                        - Park entrance
+                challengeBudget:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 100
+                    default: 0
+                coordinatorIds:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Id"
+                        examples:
+                            - "9"
+                    uniqueItems: true
+                shifts:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/DraftShift"
+                cover:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - /media/garden.webp
+                          description: Image URL or an empty string when no cover is set.
+                        - type: "null"
+            required:
+                - id
+                - revision
+                - status
+                - title
+                - description
+                - locationName
+                - challengeBudget
+                - coordinatorIds
+                - shifts
+                - cover
+        DraftPatch:
+            type: object
+            properties:
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 4
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Plant flowers and sort gardening tools.
+                locationName:
+                    type: string
+                    examples:
+                        - Park entrance
+                challengeBudget:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 100
+                    default: 0
+                coordinatorIds:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Id"
+                        examples:
+                            - "9"
+                    uniqueItems: true
+                shifts:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/DraftShift"
+                cover:
+                    type: "null"
+            required:
+                - revision
+            additionalProperties: false
+            minProperties: 2
+            examples:
+                - revision: 4
+                  challengeBudget: 100
+                  coordinatorIds:
+                      - "9"
+                  shifts:
+                      - startsAt: "2027-04-15T06:00:00Z"
+                        endsAt: "2027-04-15T07:35:00Z"
+                        capacity: 7
+        CoverUpload:
+            type: object
+            properties:
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 4
+                cover:
+                    type: string
+                    format: binary
+                    description: JPEG, PNG or WebP file part.
+            required:
+                - revision
+                - cover
+            additionalProperties: false
+        DraftCreated:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 1
+            required:
+                - id
+                - revision
+        Published:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                status:
+                    type: string
+                    enum:
+                        - published
+            required:
+                - id
+                - status
+        ActivitySummary:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                draft:
+                    type: boolean
+                count:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 1
+                start:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - "2027-04-15T06:00:00Z"
+                          format: date-time
+                        - type: "null"
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+            required:
+                - id
+                - title
+                - draft
+                - count
+                - start
+        Application:
+            type: object
+            properties:
+                status:
+                    type: string
+                    enum:
+                        - pending
+                        - confirmed
+                        - waitlisted
+                        - declined
+                        - withdrawn
+                waitlistPosition:
+                    anyOf:
+                        - type: integer
+                          minimum: 1
+                          examples:
+                              - 1
+                        - type: "null"
+            required:
+                - status
+                - waitlistPosition
+            description: One-based waitlist position only while waitlisted. Otherwise null.
+            allOf:
+                - if:
+                      properties:
+                          status:
+                              type: string
+                              enum:
+                                  - waitlisted
+                  then:
+                      properties:
+                          waitlistPosition:
+                              type: integer
+                              minimum: 1
+                              examples:
+                                  - 1
+                  else:
+                      properties:
+                          waitlistPosition:
+                              type: "null"
+        Feedback:
+            type: object
+            properties:
+                vote:
+                    type: string
+                    enum:
+                        - positive
+                        - negative
+                coordinatorId:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "9"
+                createdAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:40:00Z"
+                    format: date-time
+                gems:
+                    type: integer
+                    enum:
+                        - 10
+                        - -10
+                        - -9
+                        - -8
+                        - -7
+                        - -6
+                        - -5
+                        - -4
+                        - -3
+                        - -2
+                        - -1
+            required:
+                - vote
+                - coordinatorId
+                - createdAt
+                - gems
+            allOf:
+                - if:
+                      properties:
+                          vote:
+                              type: string
+                              enum:
+                                  - positive
+                  then:
+                      properties:
+                          gems:
+                              const: 10
+                  else:
+                      properties:
+                          gems:
+                              maximum: -1
+        Attendance:
+            type: object
+            properties:
+                requestedAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T05:58:00Z"
+                    format: date-time
+                rejected:
+                    type: boolean
+                clockedInAt:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - "2027-04-15T06:00:00Z"
+                          format: date-time
+                        - type: "null"
+                clockedOutAt:
+                    anyOf:
+                        - type: string
+                          examples:
+                              - "2027-04-15T07:35:00Z"
+                          format: date-time
+                        - type: "null"
+                feedback:
+                    $ref: "#/components/schemas/Feedback"
+            required:
+                - requestedAt
+                - rejected
+                - clockedInAt
+                - clockedOutAt
+            examples:
+                - requestedAt: "2027-04-15T05:58:00Z"
+                  rejected: false
+                  clockedInAt: null
+                  clockedOutAt: null
+                - requestedAt: "2027-04-15T05:58:00Z"
+                  rejected: false
+                  clockedInAt: "2027-04-15T06:00:00Z"
+                  clockedOutAt: null
+                - requestedAt: "2027-04-15T05:58:00Z"
+                  rejected: false
+                  clockedInAt: "2027-04-15T06:00:00Z"
+                  clockedOutAt: "2027-04-15T07:35:00Z"
+                - requestedAt: "2027-04-15T05:58:00Z"
+                  rejected: true
+                  clockedInAt: null
+                  clockedOutAt: null
+            allOf:
+                - if:
+                      required:
+                          - feedback
+                  then:
+                      properties:
+                          clockedInAt:
+                              type: string
+                              examples:
+                                  - "2027-04-15T06:00:00Z"
+                              format: date-time
+                          clockedOutAt:
+                              type: string
+                              examples:
+                                  - "2027-04-15T07:35:00Z"
+                              format: date-time
+                          rejected:
+                              const: false
+                - if:
+                      properties:
+                          rejected:
+                              const: true
+                  then:
+                      properties:
+                          clockedInAt:
+                              type: "null"
+                          clockedOutAt:
+                              type: "null"
+                - if:
+                      properties:
+                          clockedOutAt:
+                              type: string
+                              examples:
+                                  - "2027-04-15T07:35:00Z"
+                              format: date-time
+                  then:
+                      properties:
+                          clockedInAt:
+                              type: string
+                              examples:
+                                  - "2027-04-15T06:00:00Z"
+                              format: date-time
+        Shift:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "73"
+                startsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+                    format: date-time
+                endsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:35:00Z"
+                    format: date-time
+                capacity:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 7
+                spotsLeft:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 6
+                gems:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 10
+                myApplication:
+                    anyOf:
+                        - $ref: "#/components/schemas/Application"
+                        - type: "null"
+                conflict:
+                    anyOf:
+                        - type: object
+                          properties:
+                              title:
+                                  type: string
+                                  examples:
+                                      - Community garden
+                                  pattern: \S
+                              startsAt:
+                                  type: string
+                                  examples:
+                                      - "2027-04-15T06:00:00Z"
+                                  format: date-time
+                              endsAt:
+                                  type: string
+                                  examples:
+                                      - "2027-04-15T07:35:00Z"
+                                  format: date-time
+                          required:
+                              - title
+                              - startsAt
+                              - endsAt
+                        - type: "null"
+                attendance:
+                    anyOf:
+                        - $ref: "#/components/schemas/Attendance"
+                        - type: "null"
+            required:
+                - id
+                - startsAt
+                - endsAt
+                - capacity
+                - spotsLeft
+                - gems
+                - myApplication
+                - conflict
+                - attendance
+        MyShift:
+            type: object
+            properties:
+                shift:
+                    $ref: "#/components/schemas/Shift"
+                activity:
+                    type: object
+                    properties:
+                        id:
+                            $ref: "#/components/schemas/Id"
+                            examples:
+                                - "42"
+                        title:
+                            type: string
+                            examples:
+                                - Community garden
+                            pattern: \S
+                        imageUrl:
+                            type: string
+                            examples:
+                                - /media/garden.webp
+                            description: Image URL or an empty string when no cover is set.
+                        locationName:
+                            type: string
+                            examples:
+                                - Park entrance
+                            pattern: \S
+                        organisationName:
+                            type: string
+                            examples:
+                                - Green Streets
+                    required:
+                        - id
+                        - title
+                        - imageUrl
+                        - locationName
+                        - organisationName
+                unreadUpdates:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 0
+            required:
+                - shift
+                - activity
+                - unreadUpdates
+            examples:
+                - shift:
+                      id: "73"
+                      startsAt: "2027-04-15T06:00:00Z"
+                      endsAt: "2027-04-15T07:35:00Z"
+                      capacity: 7
+                      spotsLeft: 6
+                      gems: 10
+                      myApplication:
+                          status: confirmed
+                          waitlistPosition: null
+                      conflict: null
+                      attendance: null
+                  activity:
+                      id: "42"
+                      title: Community garden
+                      imageUrl: /media/garden.webp
+                      locationName: Park entrance
+                      organisationName: Green Streets
+                  unreadUpdates: 0
+        NextUp:
+            type: object
+            properties:
+                shift:
+                    $ref: "#/components/schemas/Shift"
+                activity:
+                    type: object
+                    properties:
+                        id:
+                            $ref: "#/components/schemas/Id"
+                            examples:
+                                - "42"
+                        title:
+                            type: string
+                            examples:
+                                - Community garden
+                            pattern: \S
+                        imageUrl:
+                            type: string
+                            examples:
+                                - /media/garden.webp
+                            description: Image URL or an empty string when no cover is set.
+                        locationName:
+                            type: string
+                            examples:
+                                - Park entrance
+                            pattern: \S
+                        organisationName:
+                            type: string
+                            examples:
+                                - Green Streets
+                    required:
+                        - id
+                        - title
+                        - imageUrl
+                        - locationName
+                        - organisationName
+                unreadUpdates:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 0
+                otherShiftsInActivity:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 0
+            required:
+                - shift
+                - activity
+                - unreadUpdates
+                - otherShiftsInActivity
+            examples:
+                - shift:
+                      id: "73"
+                      startsAt: "2027-04-15T06:00:00Z"
+                      endsAt: "2027-04-15T07:35:00Z"
+                      capacity: 7
+                      spotsLeft: 6
+                      gems: 10
+                      myApplication:
+                          status: confirmed
+                          waitlistPosition: null
+                      conflict: null
+                      attendance: null
+                  activity:
+                      id: "42"
+                      title: Community garden
+                      imageUrl: /media/garden.webp
+                      locationName: Park entrance
+                      organisationName: Green Streets
+                  unreadUpdates: 0
+                  otherShiftsInActivity: 0
+        MySchedule:
+            type: object
+            properties:
+                nextUp:
+                    anyOf:
+                        - $ref: "#/components/schemas/NextUp"
+                        - type: "null"
+                upcoming:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/MyShift"
+            required:
+                - nextUp
+                - upcoming
+            examples:
+                - nextUp:
+                      shift:
+                          id: "73"
+                          startsAt: "2027-04-15T06:00:00Z"
+                          endsAt: "2027-04-15T07:35:00Z"
+                          capacity: 7
+                          spotsLeft: 6
+                          gems: 10
+                          myApplication:
+                              status: confirmed
+                              waitlistPosition: null
+                          conflict: null
+                          attendance: null
+                      activity:
+                          id: "42"
+                          title: Community garden
+                          imageUrl: /media/garden.webp
+                          locationName: Park entrance
+                          organisationName: Green Streets
+                      unreadUpdates: 0
+                      otherShiftsInActivity: 0
+                  upcoming: []
+        ActivityCard:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Plant flowers and sort gardening tools.
+                    pattern: \S
+                imageUrl:
+                    type: string
+                    examples:
+                        - /media/garden.webp
+                    description: Image URL or an empty string when no cover is set.
+                distanceKm:
+                    anyOf:
+                        - type: number
+                          minimum: 0
+                        - type: "null"
+                organisation:
+                    $ref: "#/components/schemas/Organisation"
+                likes:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 457
+                startsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+                    format: date-time
+                endsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:35:00Z"
+                    format: date-time
+                shiftsCount:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 1
+                maxGems:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 10
+            required:
+                - id
+                - title
+                - description
+                - imageUrl
+                - distanceKm
+                - organisation
+                - likes
+                - startsAt
+                - endsAt
+                - shiftsCount
+                - maxGems
+        Challenge:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "18"
+                title:
+                    type: string
+                    examples:
+                        - Tool sorting
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Sort tools into labelled boxes.
+                    pattern: \S
+                gems:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 30
+                completed:
+                    type: boolean
+            required:
+                - id
+                - title
+                - description
+                - gems
+                - completed
+        ActivityDetail:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Plant flowers and sort gardening tools.
+                    pattern: \S
+                imageUrl:
+                    type: string
+                    examples:
+                        - /media/garden.webp
+                    description: Image URL or an empty string when no cover is set.
+                distanceKm:
+                    anyOf:
+                        - type: number
+                          minimum: 0
+                        - type: "null"
+                organisation:
+                    $ref: "#/components/schemas/Organisation"
+                locationName:
+                    type: string
+                    examples:
+                        - Park entrance
+                    pattern: \S
+                isCoordinator:
+                    type: boolean
+                coordinators:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Person"
+                shifts:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Shift"
+                challengeBudget:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 100
+                    default: 0
+                challenges:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Challenge"
+                unreadUpdates:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 0
+            required:
+                - id
+                - title
+                - description
+                - imageUrl
+                - distanceKm
+                - organisation
+                - locationName
+                - isCoordinator
+                - coordinators
+                - shifts
+                - challengeBudget
+                - challenges
+                - unreadUpdates
+        PublishedDetail:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Plant flowers and sort gardening tools.
+                    pattern: \S
+                imageUrl:
+                    type: string
+                    examples:
+                        - /media/garden.webp
+                    description: Image URL or an empty string when no cover is set.
+                distanceKm:
+                    anyOf:
+                        - type: number
+                          minimum: 0
+                        - type: "null"
+                organisation:
+                    $ref: "#/components/schemas/Organisation"
+                locationName:
+                    type: string
+                    examples:
+                        - Park entrance
+                    pattern: \S
+                isCoordinator:
+                    type: boolean
+                coordinators:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Person"
+                shifts:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Shift"
+                challengeBudget:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 100
+                    default: 0
+                challenges:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Challenge"
+                unreadUpdates:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 0
+                status:
+                    type: string
+                    enum:
+                        - published
+            required:
+                - id
+                - title
+                - description
+                - imageUrl
+                - distanceKm
+                - organisation
+                - locationName
+                - isCoordinator
+                - coordinators
+                - shifts
+                - challengeBudget
+                - challenges
+                - unreadUpdates
+                - status
+        ManagedShift:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "73"
+                activityId:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "42"
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                locationName:
+                    type: string
+                    examples:
+                        - Park entrance
+                    pattern: \S
+                startsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+                    format: date-time
+                endsAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:35:00Z"
+                    format: date-time
+                capacity:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 7
+                confirmedCount:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 1
+                pendingCount:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 1
+                waitlistCount:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 0
+            required:
+                - id
+                - activityId
+                - title
+                - locationName
+                - startsAt
+                - endsAt
+                - capacity
+                - confirmedCount
+                - pendingCount
+                - waitlistCount
+        Workspace:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+                activities:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/ActivityCard"
+                schedule:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/ManagedShift"
+            required:
+                - id
+                - name
+                - activities
+                - schedule
+        Applicant:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "12"
+                name:
+                    type: string
+                    examples:
+                        - Alex Popa
+                status:
+                    type: string
+                    enum:
+                        - pending
+                        - confirmed
+                        - waitlisted
+                        - declined
+                waitlistPosition:
+                    anyOf:
+                        - type: integer
+                          minimum: 1
+                          examples:
+                              - 1
+                        - type: "null"
+                attendance:
+                    anyOf:
+                        - $ref: "#/components/schemas/Attendance"
+                        - type: "null"
+            required:
+                - id
+                - name
+                - status
+                - waitlistPosition
+                - attendance
+            description: id is the volunteer ID. Withdrawn records are omitted.
+            allOf:
+                - if:
+                      properties:
+                          status:
+                              type: string
+                              enum:
+                                  - waitlisted
+                  then:
+                      properties:
+                          waitlistPosition:
+                              type: integer
+                              minimum: 1
+                              examples:
+                                  - 1
+                  else:
+                      properties:
+                          waitlistPosition:
+                              type: "null"
+        Award:
+            type: object
+            properties:
+                userId:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "12"
+                coordinatorId:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "9"
+                at:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:20:00Z"
+                    format: date-time
+            required:
+                - userId
+                - coordinatorId
+                - at
+        ManagedChallenge:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "18"
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 1
+                title:
+                    type: string
+                    examples:
+                        - Tool sorting
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Sort tools into labelled boxes.
+                    pattern: \S
+                gems:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 30
+                awards:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Award"
+            required:
+                - id
+                - revision
+                - title
+                - description
+                - gems
+                - awards
+            examples:
+                - id: "18"
+                  revision: 1
+                  title: Tool sorting
+                  description: Sort tools into labelled boxes.
+                  gems: 30
+                  awards: []
+        ChallengeBoard:
+            type: object
+            properties:
+                challengeBudget:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 100
+                    default: 0
+                challenges:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/ManagedChallenge"
+                eligible:
+                    type: array
+                    items:
+                        type: object
+                        properties:
+                            id:
+                                $ref: "#/components/schemas/Id"
+                                examples:
+                                    - "12"
+                            name:
+                                type: string
+                                examples:
+                                    - Alex Popa
+                        required:
+                            - id
+                            - name
+            required:
+                - challengeBudget
+                - challenges
+                - eligible
+        ShiftCredit:
+            type: object
+            properties:
+                kind:
+                    type: string
+                    enum:
+                        - shift
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                at:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:35:00Z"
+                    format: date-time
+                attendance:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 10
+                feedback:
+                    type: integer
+                    enum:
+                        - 0
+                        - 10
+                        - -10
+                        - -9
+                        - -8
+                        - -7
+                        - -6
+                        - -5
+                        - -4
+                        - -3
+                        - -2
+                        - -1
+            required:
+                - kind
+                - title
+                - at
+                - attendance
+                - feedback
+        ChallengeCredit:
+            type: object
+            properties:
+                kind:
+                    type: string
+                    enum:
+                        - challenge
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+                at:
+                    type: string
+                    examples:
+                        - "2027-04-15T07:20:00Z"
+                    format: date-time
+                challenge:
+                    type: string
+                    examples:
+                        - Tool sorting
+                    pattern: \S
+                gems:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 30
+            required:
+                - kind
+                - title
+                - at
+                - challenge
+                - gems
+        Balance:
+            type: object
+            properties:
+                id:
+                    $ref: "#/components/schemas/Id"
+                    examples:
+                        - "7"
+                name:
+                    type: string
+                    examples:
+                        - Green Streets
+                gems:
+                    type: integer
+                    minimum: 0
+                    examples:
+                        - 40
+                entries:
+                    type: array
+                    items:
+                        oneOf:
+                            - $ref: "#/components/schemas/ShiftCredit"
+                            - $ref: "#/components/schemas/ChallengeCredit"
+            required:
+                - id
+                - name
+                - gems
+                - entries
+            examples:
+                - id: "7"
+                  name: Green Streets
+                  gems: 40
+                  entries:
+                      - kind: shift
+                        title: Community garden
+                        at: "2027-04-15T07:35:00Z"
+                        attendance: 10
+                        feedback: 0
+                      - kind: challenge
+                        title: Community garden
+                        at: "2027-04-15T07:20:00Z"
+                        challenge: Tool sorting
+                        gems: 30
+        InvitationInput:
+            type: object
+            properties:
+                email:
+                    type: string
+                    examples:
+                        - alex@example.test
+                    format: email
+            required:
+                - email
+            additionalProperties: false
+        CreateDraft:
+            type: object
+            properties:
+                title:
+                    type: string
+                    examples:
+                        - Community garden
+                    pattern: \S
+            required:
+                - title
+            additionalProperties: false
+        Revision:
+            type: object
+            properties:
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 4
+            required:
+                - revision
+            additionalProperties: false
+        Decision:
+            type: object
+            properties:
+                status:
+                    type: string
+                    enum:
+                        - confirmed
+                        - declined
+            required:
+                - status
+            additionalProperties: false
+        Validation:
+            type: object
+            properties:
+                clockedInAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+                    format: date-time
+            additionalProperties: false
+        StartCorrection:
+            type: object
+            properties:
+                clockedInAt:
+                    type: string
+                    examples:
+                        - "2027-04-15T06:00:00Z"
+                    format: date-time
+            required:
+                - clockedInAt
+            additionalProperties: false
+        Vote:
+            type: object
+            properties:
+                vote:
+                    type: string
+                    enum:
+                        - positive
+                        - negative
+            required:
+                - vote
+            additionalProperties: false
+        CreateChallenge:
+            type: object
+            properties:
+                title:
+                    type: string
+                    examples:
+                        - Tool sorting
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Sort tools into labelled boxes.
+                    pattern: \S
+                gems:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 30
+            required:
+                - title
+                - description
+                - gems
+            additionalProperties: false
+        EditChallenge:
+            type: object
+            properties:
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 1
+                title:
+                    type: string
+                    examples:
+                        - Tool sorting
+                    pattern: \S
+                description:
+                    type: string
+                    examples:
+                        - Sort tools into labelled boxes.
+                    pattern: \S
+                gems:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 30
+            required:
+                - revision
+                - title
+                - description
+                - gems
+            additionalProperties: false
+        AwardBatch:
+            type: object
+            properties:
+                revision:
+                    type: integer
+                    minimum: 1
+                    examples:
+                        - 1
+                userIds:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/Id"
+                        examples:
+                            - "12"
+                    minItems: 1
+                    uniqueItems: true
+            required:
+                - revision
+                - userIds
+            additionalProperties: false
