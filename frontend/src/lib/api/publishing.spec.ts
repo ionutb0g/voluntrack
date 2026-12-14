@@ -6,7 +6,7 @@ const activity: Opportunity = {
     title: "Grădina comunitară",
     description: "Plantăm flori.",
     locationName: "Parcul Central",
-    photos: [],
+    cover: null,
     coordinatorIds: ["ioana"],
     shifts: [shift],
 };

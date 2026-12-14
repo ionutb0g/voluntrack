@@ -11,7 +11,7 @@
     import { startLabel } from "#lib/format.ts";
     import OrgHeader from "#lib/components/org/OrgHeader.svelte";
     import DraftSection, { type Section } from "#lib/components/org/DraftSection.svelte";
-    import Photos from "#lib/components/org/Photos.svelte";
+    import Cover from "#lib/components/org/Cover.svelte";
     import { Button } from "#lib/components/ui/button/index.ts";
     import { Badge } from "#lib/components/ui/badge/index.ts";
     import * as Card from "#lib/components/ui/card/index.ts";
@@ -24,9 +24,6 @@
         draft
             ? data.people.filter((p) => draft?.coordinatorIds.includes(p.id))
             : (data.published?.coordinators ?? []),
-    );
-    const images = $derived(
-        data.published?.imageUrls ?? (data.published?.imageUrl ? [data.published.imageUrl] : []),
     );
     let section = $state<Section>();
     let index = $state(-1);
@@ -107,15 +104,17 @@
         </Card.Root>
         <Card.Root class="bg-background">
             <Card.Header class="flex items-center justify-between">
-                <h2 class="text-base font-bold">Fotografii</h2>
-                {@render action("photos", "Fotografii", !draft?.photos.length)}
+                <h2 class="text-base font-bold">Copertă</h2>
+                {@render action(
+                    "cover",
+                    draft?.cover ? "Editează" : "Adaugă fotografia",
+                    !draft?.cover,
+                )}
             </Card.Header>
             <Card.Content>
-                {#if draft?.photos.length || images.length}<Photos
-                        files={draft?.photos}
-                        urls={images}
-                    />
-                {:else}<p class="text-sm text-muted-foreground">Fără fotografii</p>{/if}
+                {#if draft?.cover || data.published?.imageUrl}
+                    <Cover file={draft?.cover} url={data.published?.imageUrl} />
+                {:else}<p class="text-sm text-muted-foreground">Fără fotografie de copertă</p>{/if}
             </Card.Content>
         </Card.Root>
         <Card.Root class="bg-background">

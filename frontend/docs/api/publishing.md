@@ -16,9 +16,8 @@ activity.
 
 The list includes the title, status, earliest shift date and shift count.
 Sort recently edited drafts first. Activity fields can be saved independently.
-Omitted fields remain unchanged. Arrays replace the previous collection. The
-first photograph is the cover. Upload new files as multipart JPEG, PNG or WebP
-parts and preserve their order. The editor uses local dates and sends UTC.
+Omitted fields remain unchanged. Arrays replace the previous collection. Upload one optional
+JPEG, PNG or WebP cover as a multipart file. Send null to remove it. The editor uses local dates and sends UTC.
 
 Example of a saved draft before publishing
 
@@ -30,7 +29,7 @@ Example of a saved draft before publishing
     "title": "Grădina comunitară",
     "description": "Pregătim grădina pentru primăvară.",
     "locationName": "Intrarea dinspre lac",
-    "photos": [],
+    "cover": null,
     "coordinatorIds": ["ioana"],
     "shifts": [
         { "startsAt": "2027-04-15T06:00:00Z", "endsAt": "2027-04-15T07:35:00Z", "capacity": 7 }
@@ -43,7 +42,7 @@ and writes to published activities with 409. Never expose drafts to volunteers
 or assigned coordinators, including via direct links.
 
 Publishing requires a title, description, meeting location, at least one active
-coordinator from the organisation and at least one shift. Photos are optional.
+coordinator from the organisation and at least one shift. The cover is optional.
 Each shift must start in the future, end after its start and have positive
 integer capacity. Return 400 with a JSON `error` string for invalid data.
 

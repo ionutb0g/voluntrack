@@ -1,7 +1,7 @@
 <script lang="ts" module>
     const sections = {
         details: ["Detalii", "Completează informațiile pe care le vor vedea voluntarii."],
-        photos: ["Fotografii", "Prima fotografie va fi coperta activității."],
+        cover: ["Fotografie de copertă", "Alege o fotografie JPG, PNG sau WebP pentru activitate."],
         people: ["Coordonatori", "Alege cine gestionează cererile și prezența."],
         shift: ["Tură", "Stabilește intervalul și numărul de locuri disponibile."],
     };
@@ -27,7 +27,7 @@
     import { Textarea } from "../ui/textarea/index.ts";
     import * as Field from "../ui/field/index.ts";
     import EditorOverlay from "./EditorOverlay.svelte";
-    import Photos from "./Photos.svelte";
+    import Cover from "./Cover.svelte";
     let {
         section,
         draft,
@@ -56,7 +56,7 @@
     let title = $state(original.title);
     let description = $state(original.description);
     let locationName = $state(original.locationName);
-    let photos = $state.raw(original.photos);
+    let cover = $state.raw(original.cover);
     let ids = $state.raw(original.coordinatorIds);
     const minValue = today(getLocalTimeZone());
     const existing = new Set(original.shifts.map((s) => localTime(s.startsAt).slice(0, 10)));
@@ -111,8 +111,8 @@
                 };
             case "people":
                 return { coordinatorIds: ids };
-            case "photos":
-                return { photos };
+            case "cover":
+                return { cover };
             case "shift": {
                 const shifts = [...original.shifts];
                 const added = selected.map((day) => {
@@ -143,6 +143,7 @@
 </script>
 
 <EditorOverlay
+    editor
     bind:open={
         () => open,
         (v) => {
@@ -182,31 +183,35 @@
                         placeholder="Adresa sau un punct de reper"
                     /></Field.Field
                 >
-            {:else if section === "photos"}
-                <Photos
-                    files={photos}
-                    remove={(i) => (photos = photos.filter((_, j) => i !== j))}
-                />
+            {:else if section === "cover"}
+                <Cover file={cover} />
                 <div>
                     <Input
-                        id="photos"
+                        id="cover"
                         type="file"
-                        multiple
                         class="peer sr-only"
                         accept="image/jpeg,image/png,image/webp"
                         onchange={(e) => {
-                            photos = [...photos, ...Array.from(e.currentTarget.files ?? [])];
+                            cover = e.currentTarget.files?.[0] ?? cover;
                             e.currentTarget.value = "";
                         }}
                     />
                     <Field.Label
-                        for="photos"
+                        for="cover"
                         class={buttonVariants({
                             variant: "outline",
                             class: "w-full cursor-pointer h-11 peer-focus-visible:ring-2",
-                        })}><ImagePlusIcon /> Alege fotografii</Field.Label
+                        })}
                     >
+                        <ImagePlusIcon />
+                        {cover ? "Schimbă fotografia" : "Alege o fotografie"}
+                    </Field.Label>
                 </div>
+                {#if cover}
+                    <Button variant="ghost" class="text-destructive" onclick={() => (cover = null)}
+                        >Elimină fotografia</Button
+                    >
+                {/if}
             {:else if section === "people"}
                 {#each people as person}
                     <Field.Field orientation="horizontal">

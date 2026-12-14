@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Snippet } from "svelte";
     import { IsMobile } from "#lib/hooks/is-mobile.svelte.ts";
+    import * as Sheet from "../ui/sheet/index.ts";
     import * as Dialog from "../ui/dialog/index.ts";
     import * as Drawer from "../ui/drawer/index.ts";
     const mobile = new IsMobile();
@@ -8,8 +9,17 @@
         open = $bindable(false),
         title,
         description,
+        editor = false,
+        wide = false,
         children,
-    }: { open: boolean; title: string; description: string; children: Snippet } = $props();
+    }: {
+        editor?: boolean;
+        wide?: boolean;
+        open: boolean;
+        title: string;
+        description: string;
+        children: Snippet;
+    } = $props();
 </script>
 
 {#if mobile.current}
@@ -24,6 +34,22 @@
             </div>
         </Drawer.Content>
     </Drawer.Root>
+{:else if editor}
+    <Sheet.Root bind:open>
+        <Sheet.Content
+            side="right"
+            class={[
+                "overflow-y-auto",
+                wide ? "data-[side=right]:sm:max-w-[44rem]" : "data-[side=right]:sm:max-w-md",
+            ]}
+        >
+            <Sheet.Header class="border-b p-6 pr-14">
+                <Sheet.Title class="text-lg font-bold">{title}</Sheet.Title>
+                <Sheet.Description class="text-sm">{description}</Sheet.Description>
+            </Sheet.Header>
+            <div class="p-6">{@render children()}</div>
+        </Sheet.Content>
+    </Sheet.Root>
 {:else}
     <Dialog.Root bind:open>
         <Dialog.Content class="max-h-[90dvh] overflow-y-auto p-6 sm:max-w-md">

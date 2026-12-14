@@ -19,7 +19,6 @@ export type ActivityRow = {
     title: string;
     description: string;
     imageUrl: string;
-    imageUrls?: string[];
     locationName: string;
     distanceKm: number | null;
     coordinatorIds: string[];

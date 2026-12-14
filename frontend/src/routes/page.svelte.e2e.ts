@@ -144,10 +144,12 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await page.getByLabel("Descriere").fill("Pregătim grădina pentru primăvară.");
     await page.getByLabel("Loc de întâlnire").fill("Intrarea dinspre lac");
     await save();
-    await button("Fotografii").click();
-    await page
-        .locator("#photos")
-        .setInputFiles(["static/favicon-96x96.png", "static/apple-touch-icon.png"]);
+    await button("Adaugă fotografia").click();
+    await expect(page.locator("#cover")).toHaveJSProperty("multiple", false);
+    await page.locator("#cover").setInputFiles("static/favicon-96x96.png");
+    await button("Elimină fotografia").click();
+    await expect(page.getByAltText("Copertă")).toHaveCount(0);
+    await page.locator("#cover").setInputFiles("static/apple-touch-icon.png");
     await expect(page.getByAltText("Copertă")).toBeVisible();
     await save();
     await button("Alege").click();
@@ -192,8 +194,6 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await volunteer.reload();
     await expect(volunteer.getByRole("heading", { name: title })).toBeVisible();
     await expect(volunteer.locator("img[src^='blob:']").first()).toBeVisible();
-    await volunteer.getByRole("button", { name: "Fotografia următoare" }).click();
-    await expect(volunteer.getByAltText(title + " · 2")).toBeInViewport({ ratio: 0.9 });
     await expect(volunteer.locator("button:has(time)")).toHaveCount(3);
     await volunteer.locator("button:has(time)").first().click();
     await volunteer.getByRole("button", { name: "Aplică", exact: true }).click();
@@ -214,6 +214,7 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await page.getByLabel("Titlu").fill("O zi în parc");
     await page.getByRole("button", { name: "Creează ciorna" }).click();
     await page.getByRole("button", { name: "Detalii" }).click();
+    await expect(page.locator('[data-slot="sheet-content"][data-side="right"]')).toBeVisible();
     await page.getByLabel("Titlu").fill("Schimbat");
     await page.getByRole("button", { name: "Anulează" }).click();
     await page.getByRole("link", { name: "Ciorne" }).click();

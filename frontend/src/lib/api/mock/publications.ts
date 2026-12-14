@@ -5,8 +5,8 @@ import { activities, shifts, type ActivityRow, type ShiftRow } from "./db.ts";
 // Dates and files survive structured cloning. Blob URLs belong to this page only.
 type Publication = {
     activity: Omit<ActivityRow, "imageUrl">;
-    cover?: File; // publications stored before galleries
-    photos?: File[];
+    cover?: File | null;
+    photos?: File[]; // Legacy gallery records use the first image as the cover.
     shifts: ShiftRow[];
 };
 
@@ -30,8 +30,8 @@ function database() {
 
 function include({ activity, cover, photos, shifts: rows }: Publication) {
     if (activities[activity.id]) return;
-    const imageUrls = (photos ?? (cover ? [cover] : [])).map((file) => URL.createObjectURL(file));
-    activities[activity.id] = { ...activity, imageUrl: imageUrls[0] ?? "", imageUrls };
+    const file = cover ?? photos?.[0];
+    activities[activity.id] = { ...activity, imageUrl: file ? URL.createObjectURL(file) : "" };
     shifts.push(...rows);
 }
 
@@ -76,7 +76,13 @@ export async function readDrafts(orgId: string): Promise<Draft[]> {
                 .objectStore("drafts")
                 .index("orgId")
                 .getAll(orgId);
-            request.onsuccess = () => resolve(request.result);
+            request.onsuccess = () =>
+                resolve(
+                    request.result.map(({ photos, ...draft }: Draft & { photos?: File[] }) => ({
+                        ...draft,
+                        cover: draft.cover ?? photos?.[0] ?? null,
+                    })),
+                );
             request.onerror = () => reject(request.error);
         });
     } finally {

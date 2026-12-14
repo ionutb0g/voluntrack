@@ -6,7 +6,7 @@ export type Opportunity = {
     title: string;
     description: string;
     locationName: string;
-    photos: File[];
+    cover: File | null;
     coordinatorIds: string[];
     shifts: { startsAt: string; endsAt: string; capacity: number }[];
 };
@@ -38,9 +38,7 @@ export function validateOpportunity(input: Opportunity, roster: string[], now = 
 
 function validateSections(input: Opportunity, roster: string[], now: number, previous?: Draft) {
     if (!input.title.trim()) throw new PublicationError("Adaugă un titlu.");
-    if (
-        input.photos.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))
-    ) {
+    if (input.cover && !["image/jpeg", "image/png", "image/webp"].includes(input.cover.type)) {
         throw new PublicationError("Alege o fotografie JPG, PNG sau WebP.");
     }
     if (input.coordinatorIds.some((id) => !roster.includes(id))) {
@@ -115,7 +113,7 @@ export async function createDraft(title: string) {
         title: title.trim(),
         description: "",
         locationName: "",
-        photos: [],
+        cover: null,
         coordinatorIds: [],
         shifts: [],
         updated: Date.now(),
@@ -156,7 +154,7 @@ export async function publishDraft(id: string, revision: number) {
             distanceKm: null,
             coordinatorIds: [...new Set(input.coordinatorIds)],
         },
-        photos: input.photos,
+        cover: input.cover,
         shifts: input.shifts.map((shift, index) => ({
             id: `${id}-${index + 1}`,
             activityId: id,
