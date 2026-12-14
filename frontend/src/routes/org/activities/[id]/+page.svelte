@@ -1,0 +1,182 @@
+<script lang="ts">
+    import { goto } from "$app/navigation";
+    import { toast } from "svelte-sonner";
+    import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon, MapPinIcon } from "@lucide/svelte";
+    import {
+        updateDraft,
+        publishDraft,
+        publicationMessage,
+        type Draft,
+    } from "#lib/api/publishing.ts";
+    import { startLabel } from "#lib/format.ts";
+    import OrgHeader from "#lib/components/org/OrgHeader.svelte";
+    import DraftSection, { type Section } from "#lib/components/org/DraftSection.svelte";
+    import Photos from "#lib/components/org/Photos.svelte";
+    import { Button } from "#lib/components/ui/button/index.ts";
+    import { Badge } from "#lib/components/ui/badge/index.ts";
+    import * as Card from "#lib/components/ui/card/index.ts";
+    import * as Field from "#lib/components/ui/field/index.ts";
+    import type { PageProps } from "./$types";
+    let { data }: PageProps = $props();
+    let draft = $derived(data.draft);
+    const activity = $derived(draft ?? data.published);
+    const names = $derived(
+        draft
+            ? data.people.filter((p) => draft?.coordinatorIds.includes(p.id))
+            : (data.published?.coordinators ?? []),
+    );
+    const images = $derived(
+        data.published?.imageUrls ?? (data.published?.imageUrl ? [data.published.imageUrl] : []),
+    );
+    let section = $state<Section>();
+    let index = $state(-1);
+    let error = $state("");
+    let busy = $state(false);
+    function edit(value: Section, i = -1) {
+        index = i;
+        section = value;
+        error = "";
+    }
+    function saved(next: Draft) {
+        draft = next;
+        section = undefined;
+        error = "";
+    }
+    async function remove(i: number) {
+        if (!draft || busy) return;
+        busy = true;
+        try {
+            saved(await updateDraft(draft, { shifts: draft.shifts.filter((_, j) => i !== j) }));
+        } catch (e) {
+            error = publicationMessage(e);
+        } finally {
+            busy = false;
+        }
+    }
+    async function publish() {
+        if (!draft || busy) return;
+        busy = true;
+        try {
+            await publishDraft(draft.id, draft.revision);
+        } catch (e) {
+            error = publicationMessage(e);
+            busy = false;
+            return;
+        }
+        await goto("/org", { replace: true, refreshAll: true });
+        toast.success("Activitatea a fost publicată.");
+    }
+</script>
+
+<svelte:head><title>{activity?.title} · Voluntrack</title></svelte:head>
+{#snippet action(key: Section, label: string, add = false)}
+    {#if draft}
+        <Button variant="outline" disabled={busy} class="h-9 text-xs" onclick={() => edit(key)}>
+            {#if add}<PlusIcon />{:else}<PencilIcon />{/if}{label}
+        </Button>
+    {/if}
+{/snippet}
+{#if activity}
+    <OrgHeader title="Activitate">
+        {#if draft}<Button class="h-10 text-sm" disabled={busy} onclick={publish}>Publică</Button
+            >{/if}
+    </OrgHeader>
+    <div class="mx-auto grid w-full max-w-4xl gap-5 p-4 md:p-8">
+        <div class="flex items-center justify-between">
+            <Button href="/org" variant="link" class="px-0 text-sm"
+                ><ArrowLeftIcon /> Activități</Button
+            >
+            <Badge variant={draft ? "secondary" : "default"}>{draft ? "Ciornă" : "Publicată"}</Badge
+            >
+        </div>
+        {#if error}<Field.Error class="text-sm">{error}</Field.Error>{/if}
+        <Card.Root class="bg-background">
+            <Card.Header class="flex items-center justify-between">
+                <h2 class="min-w-0 text-xl font-black wrap-anywhere">{activity.title}</h2>
+                {@render action("details", "Detalii")}
+            </Card.Header>
+            <Card.Content class="grid gap-3 text-sm">
+                <p class="whitespace-pre-line wrap-anywhere">
+                    {activity.description || "Adaugă o descriere pentru voluntari."}
+                </p>
+                <p class="flex items-center gap-2 text-muted-foreground wrap-anywhere">
+                    <MapPinIcon class="size-4 shrink-0" />{activity.locationName ||
+                        "Loc de întâlnire nespecificat"}
+                </p>
+            </Card.Content>
+        </Card.Root>
+        <Card.Root class="bg-background">
+            <Card.Header class="flex items-center justify-between">
+                <h2 class="text-base font-bold">Fotografii</h2>
+                {@render action("photos", "Fotografii", !draft?.photos.length)}
+            </Card.Header>
+            <Card.Content>
+                {#if draft?.photos.length || images.length}<Photos
+                        files={draft?.photos}
+                        urls={images}
+                    />
+                {:else}<p class="text-sm text-muted-foreground">Fără fotografii</p>{/if}
+            </Card.Content>
+        </Card.Root>
+        <Card.Root class="bg-background">
+            <Card.Header class="flex items-center justify-between">
+                <h2 class="text-base font-bold">Coordonatori</h2>
+                {@render action("people", names.length ? "Editează" : "Alege")}
+            </Card.Header>
+            <Card.Content class="text-sm">
+                {#each names as person}<p>{person.name}</p>{:else}<p class="text-muted-foreground">
+                        Niciun coordonator selectat
+                    </p>{/each}
+            </Card.Content>
+        </Card.Root>
+        <Card.Root class="bg-background">
+            <Card.Header class="flex items-center justify-between">
+                <h2 class="text-base font-bold">Ture</h2>
+                {@render action("shift", "Adaugă o tură", true)}
+            </Card.Header>
+            <Card.Content class="divide-y text-sm">
+                {#each activity.shifts as shift, i}
+                    <div class="flex items-center justify-between gap-2 py-3">
+                        <div>
+                            <p class="font-semibold">
+                                {startLabel(shift.startsAt)} – {startLabel(shift.endsAt)}
+                            </p>
+                            <p class="text-muted-foreground">
+                                {shift.capacity}
+                                {shift.capacity === 1 ? "loc" : "locuri"}
+                            </p>
+                        </div>
+                        {#if draft}
+                            <div class="flex">
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={busy}
+                                    aria-label={"Editează tura " + (i + 1)}
+                                    onclick={() => edit("shift", i)}><PencilIcon /></Button
+                                >
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    disabled={busy}
+                                    aria-label={"Elimină tura " + (i + 1)}
+                                    onclick={() => remove(i)}><Trash2Icon /></Button
+                                >
+                            </div>
+                        {/if}
+                    </div>
+                {:else}<p class="text-muted-foreground">Nu ai adăugat nicio tură.</p>{/each}
+            </Card.Content>
+        </Card.Root>
+    </div>
+{/if}
+{#if draft && section}
+    <DraftSection
+        {draft}
+        {section}
+        {index}
+        people={data.people}
+        close={() => (section = undefined)}
+        {saved}
+    />
+{/if}

@@ -1,12 +1,12 @@
 import { currentAccount } from "./auth.ts";
-import { people } from "./mock/db.ts";
-import { savePublication } from "./mock/publications.ts";
+import { activities, shifts, people } from "./mock/db.ts";
+import { readDrafts, writeDraft, DraftConflict, loadPublications } from "./mock/publications.ts";
 
 export type Opportunity = {
     title: string;
     description: string;
     locationName: string;
-    cover?: File;
+    photos: File[];
     coordinatorIds: string[];
     shifts: { startsAt: string; endsAt: string; capacity: number }[];
 };
@@ -31,14 +31,25 @@ export function validateOpportunity(input: Opportunity, roster: string[], now = 
     if (!input.title.trim() || !input.description.trim() || !input.locationName.trim()) {
         throw new PublicationError("Completează titlul, descrierea și locul de întâlnire.");
     }
-    if (input.cover && !["image/jpeg", "image/png", "image/webp"].includes(input.cover.type)) {
+    if (!input.coordinatorIds.length) throw new PublicationError("Alege cel puțin un coordonator.");
+    if (!input.shifts.length) throw new PublicationError("Adaugă cel puțin o tură.");
+    validateSections(input, roster, now);
+}
+
+function validateSections(input: Opportunity, roster: string[], now: number, previous?: Draft) {
+    if (!input.title.trim()) throw new PublicationError("Adaugă un titlu.");
+    if (
+        input.photos.some((file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type))
+    ) {
         throw new PublicationError("Alege o fotografie JPG, PNG sau WebP.");
     }
-    if (!input.coordinatorIds.length || input.coordinatorIds.some((id) => !roster.includes(id))) {
-        throw new PublicationError("Alege cel puțin un coordonator al organizației.");
+    if (input.coordinatorIds.some((id) => !roster.includes(id))) {
+        throw new PublicationError("Alege coordonatori din organizația ta.");
     }
-    if (!input.shifts.length) throw new PublicationError("Adaugă cel puțin o tură.");
     input.shifts.forEach((shift, index) => {
+        // Old shifts can expire while a draft is closed. Let the editor fix
+        // them individually, then validate the entire schedule at publication.
+        if (previous?.shifts.includes(shift)) return;
         const start = Date.parse(shift.startsAt);
         const end = Date.parse(shift.endsAt);
         if (!(start > now && end > start)) {
@@ -52,12 +63,90 @@ export function validateOpportunity(input: Opportunity, roster: string[], now = 
     });
 }
 
-// POST /api/org/activities/ — ownership always comes from the signed-in account.
-export async function publishOpportunity(input: Opportunity) {
+export type Draft = Opportunity & { id: string; orgId: string; revision: number; updated: number };
+
+export function publicationMessage(error: unknown) {
+    if (error instanceof DraftConflict)
+        return "Activitatea s-a modificat. Reîncarcă pagina înainte de a continua.";
+    if (error instanceof PublicationError) return error.message;
+    return "Nu am putut salva modificările. Verifică spațiul disponibil și încearcă din nou.";
+}
+
+export async function listActivities() {
     const orgId = organisationId();
+    const [drafts] = await Promise.all([readDrafts(orgId), loadPublications()]);
+    const published = Object.values(activities)
+        .filter((a) => a.orgId === orgId)
+        .map((a) => {
+            const rows = shifts.filter((s) => s.activityId === a.id);
+            return {
+                id: a.id,
+                title: a.title,
+                draft: false,
+                count: rows.length,
+                start: Math.min(...rows.map((s) => s.startsAt.getTime())),
+            };
+        });
+    return [
+        ...drafts
+            .sort((a, b) => b.updated - a.updated)
+            .map((d) => ({
+                id: d.id,
+                title: d.title,
+                draft: true,
+                count: d.shifts.length,
+                start: Math.min(...d.shifts.map((s) => Date.parse(s.startsAt))),
+            })),
+        ...published.sort((a, b) => a.start - b.start),
+    ];
+}
+
+export async function getDraft(id: string) {
+    const drafts = await readDrafts(organisationId());
+    return drafts.find((d) => d.id === id);
+}
+
+export async function createDraft(title: string) {
+    const orgId = organisationId();
+    if (!title.trim()) throw new PublicationError("Adaugă un titlu.");
+    const draft: Draft = {
+        orgId,
+        id: crypto.randomUUID(),
+        title: title.trim(),
+        description: "",
+        locationName: "",
+        photos: [],
+        coordinatorIds: [],
+        shifts: [],
+        updated: Date.now(),
+        revision: 1,
+    };
+    await writeDraft(draft);
+    return draft.id;
+}
+
+export async function updateDraft(draft: Draft, changes: Partial<Opportunity>) {
+    const orgId = organisationId();
+    if (draft.orgId !== orgId) throw new PublicationError("Nu ai acces la această activitate.");
+    const updated = {
+        ...draft,
+        ...changes,
+        id: draft.id,
+        orgId,
+        updated: Date.now(),
+        revision: draft.revision + 1,
+    };
+    validateSections(updated, members[orgId] ?? [], Date.now(), draft);
+    await writeDraft(updated);
+    return updated;
+}
+
+export async function publishDraft(id: string, revision: number) {
+    const input = await getDraft(id);
+    if (!input || input.revision !== revision) throw new DraftConflict();
+    const { orgId } = input;
     validateOpportunity(input, members[orgId] ?? []);
-    const id = crypto.randomUUID();
-    await savePublication({
+    await writeDraft(input, {
         activity: {
             id,
             orgId,
@@ -67,7 +156,7 @@ export async function publishOpportunity(input: Opportunity) {
             distanceKm: null,
             coordinatorIds: [...new Set(input.coordinatorIds)],
         },
-        cover: input.cover,
+        photos: input.photos,
         shifts: input.shifts.map((shift, index) => ({
             id: `${id}-${index + 1}`,
             activityId: id,

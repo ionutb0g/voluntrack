@@ -21,7 +21,10 @@ test("volunteer and organisation sessions stay separate across tabs", async ({ p
     await expect(org).toHaveURL("/org");
     await expect(org.getByRole("article")).toHaveCount(3);
     await org.goto("/profile");
+    await org.getByRole("button", { name: "Meniu" }).click();
     await expect(org.getByText("office@example.test")).toBeVisible();
+    await org.getByRole("link", { name: "Coordonatori" }).click();
+    await expect(org.getByText("Ioana Dumitru")).toBeVisible();
     await page.goto("/shifts");
     await expect(page.getByText("Seară de jocuri cu vârstnicii").first()).toBeVisible();
     await page.goto("/org");
@@ -114,7 +117,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     context,
 }) => {
     await signIn(page, "office@example.test");
-    await page.getByRole("link", { name: "Oportunitate nouă" }).click();
+    await page.getByRole("button", { name: "Adaugă activitate" }).click();
+    await expect(page.locator('[data-slot="drawer-content"]')).toBeVisible();
     const volunteer = await context.newPage();
     await signIn(volunteer, "alex@example.test");
     await expect(volunteer.getByRole("heading", { name: "Oportunități" })).toBeVisible();
@@ -126,38 +130,49 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
 
     const title = "Grădina comunitară";
     await page.getByLabel("Titlu").fill(title);
+    await page.getByRole("button", { name: "Creează ciorna" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    const draftUrl = page.url();
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const save = async () => {
+        await button("Salvează").click();
+        await expect(page.getByRole("dialog")).toHaveCount(0);
+    };
+    await button("Publică").click();
+    await expect(page.getByRole("alert")).toContainText("descrierea");
+    await button("Detalii").click();
     await page.getByLabel("Descriere").fill("Pregătim grădina pentru primăvară.");
     await page.getByLabel("Loc de întâlnire").fill("Intrarea dinspre lac");
-    await page.locator("#cover").setInputFiles("static/favicon-96x96.png");
-    await expect(page.getByAltText("Previzualizarea copertei")).toBeVisible();
-    const add = page.getByRole("button", { name: "Adaugă o tură" });
-    await add.click();
-    await page.getByRole("button", { name: "Elimină tura 2" }).click();
-    await add.click();
+    await save();
+    await button("Fotografii").click();
+    await page
+        .locator("#photos")
+        .setInputFiles(["static/favicon-96x96.png", "static/apple-touch-icon.png"]);
+    await expect(page.getByAltText("Copertă")).toBeVisible();
+    await save();
+    await button("Alege").click();
+    await page.getByRole("checkbox", { name: "Ioana Dumitru" }).click();
+    await save();
     const date = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
     for (const i of [0, 1]) {
-        await page
-            .getByLabel("Început", { exact: true })
-            .nth(i)
-            .fill(date + (i ? "T13:00" : "T09:00"));
-        await page
-            .getByLabel("Sfârșit", { exact: true })
-            .nth(i)
-            .fill(date + (i ? "T12:00" : "T10:35"));
-        await page.getByLabel("Locuri disponibile").nth(i).fill("7");
+        await button("Adaugă o tură").click();
+        await page.getByLabel("Început", { exact: true }).fill(date + (i ? "T13:00" : "T09:00"));
+        await page.getByLabel("Sfârșit", { exact: true }).fill(date + (i ? "T12:00" : "T10:35"));
+        await page.getByLabel("Locuri disponibile").fill("7");
+        if (i) {
+            await button("Salvează").click();
+            await expect(page.getByRole("alert")).toContainText("Tura 2");
+            await page.getByLabel("Sfârșit", { exact: true }).fill(date + "T14:00");
+        } else await expect(page.getByText("10 diamante pentru tura completă")).toBeVisible();
+        await save();
     }
-    await expect(page.getByText("10 diamante pentru tura completă")).toBeVisible();
-    const publish = page.getByRole("button", { name: "Publică oportunitatea" });
-    await publish.click();
-    await expect(page.getByRole("alert")).toContainText("coordonator");
-    await page.getByRole("checkbox", { name: "Ioana Dumitru" }).click();
-    await publish.click();
-    await expect(page.getByRole("alert")).toContainText("Tura 2");
-    await page
-        .getByLabel("Sfârșit", { exact: true })
-        .nth(1)
-        .fill(date + "T14:00");
-    await publish.click();
+    await page.reload();
+    await expect(page.getByText("Intrarea dinspre lac")).toBeVisible();
+    await expect(page.getByText("Ioana Dumitru")).toBeVisible();
+    await expect(page.getByAltText("Copertă")).toBeVisible();
+    await expect(volunteer.getByText(title)).toHaveCount(0);
+    await expect(coordinator.getByText(title)).toHaveCount(0);
+    await button("Publică").click();
     await expect(page).toHaveURL("/org");
     await expect(page.getByRole("article").filter({ hasText: title })).toContainText("2 ture");
     await expect(coordinator.getByText(title)).toBeVisible();
@@ -166,10 +181,45 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await volunteer.reload();
     await expect(volunteer.getByRole("heading", { name: title })).toBeVisible();
     await expect(volunteer.locator("img[src^='blob:']").first()).toBeVisible();
+    await volunteer.getByRole("button", { name: "Fotografia următoare" }).click();
+    await expect(volunteer.getByAltText(title + " · 2")).toBeInViewport({ ratio: 0.9 });
     await expect(volunteer.locator("button:has(time)")).toHaveCount(2);
     await volunteer.locator("button:has(time)").first().click();
     await volunteer.getByRole("button", { name: "Aplică", exact: true }).click();
     await expect(volunteer.getByText("Ai aplicat la tură")).toBeVisible();
-    await volunteer.goto("/org/activities/new");
+    await volunteer.goto(draftUrl);
     await expect(volunteer).toHaveURL("/");
+});
+
+test("desktop dialog creates a resumable draft and cancelling discards edits", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(page, "office@example.test");
+    await page.getByRole("button", { name: "Adaugă activitate" }).click();
+    await expect(page.locator('[data-slot="dialog-content"]')).toBeVisible();
+    await page.getByLabel("Titlu").fill("O zi în parc");
+    await page.getByRole("button", { name: "Creează ciorna" }).click();
+    await page.getByRole("button", { name: "Detalii" }).click();
+    await page.getByLabel("Titlu").fill("Schimbat");
+    await page.getByRole("button", { name: "Anulează" }).click();
+    await page.getByRole("link", { name: "Ciorne" }).click();
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await page.getByRole("link", { name: /O zi în parc/ }).click();
+    await expect(page.getByRole("heading", { name: "O zi în parc" })).toBeVisible();
+    await page.getByRole("button", { name: "Adaugă o tură" }).click();
+    const date = new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10);
+    await page.getByLabel("Început").fill(date + "T10:00");
+    await page.getByLabel("Sfârșit").fill(date + "T11:00");
+    await page.getByLabel("Locuri disponibile").fill("3");
+    await page.getByRole("button", { name: "Salvează" }).click();
+    await page.getByRole("button", { name: "Editează tura 1" }).click();
+    await page.getByLabel("Locuri disponibile").fill("5");
+    await page.getByRole("button", { name: "Salvează" }).click();
+    await expect(page.getByText("5 locuri")).toBeVisible();
+    await page.clock.setFixedTime(new Date(Date.now() + 6 * 86400000));
+    await page.getByRole("button", { name: "Detalii" }).click();
+    await page.getByLabel("Titlu").fill("O zi în parc, ediția a doua");
+    await page.getByRole("button", { name: "Salvează" }).click();
+    await expect(page.getByRole("heading", { name: "O zi în parc, ediția a doua" })).toBeVisible();
+    await page.getByRole("button", { name: "Elimină tura 1" }).click();
+    await expect(page.getByText("Nu ai adăugat nicio tură.")).toBeVisible();
 });

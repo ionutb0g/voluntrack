@@ -1,17 +1,18 @@
 import { expect, it } from "vite-plus/test";
-import { publishOpportunity, validateOpportunity, type Opportunity } from "./publishing.ts";
+import { createDraft, validateOpportunity, type Opportunity } from "./publishing.ts";
 
 const shift = { startsAt: "2027-04-15T06:00:00Z", endsAt: "2027-04-15T07:35:00Z", capacity: 7 };
 const activity: Opportunity = {
     title: "Grădina comunitară",
     description: "Plantăm flori.",
     locationName: "Parcul Central",
+    photos: [],
     coordinatorIds: ["ioana"],
     shifts: [shift],
 };
 
 it("checks organisation access before writing", async () => {
-    await expect(publishOpportunity(activity)).rejects.toThrow("Doar organizațiile");
+    await expect(createDraft(activity.title)).rejects.toThrow("Doar organizațiile");
 });
 
 it("requires a coordinator from the active roster", () => {

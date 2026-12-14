@@ -1,25 +1,37 @@
+import type { Draft } from "../publishing.ts";
 import { activities, shifts, type ActivityRow, type ShiftRow } from "./db.ts";
 
 // The activity, its photo and all shifts are committed as one IndexedDB record.
 // Dates and files survive structured cloning. Blob URLs belong to this page only.
 type Publication = {
     activity: Omit<ActivityRow, "imageUrl">;
-    cover?: File;
+    cover?: File; // publications stored before galleries
+    photos?: File[];
     shifts: ShiftRow[];
 };
 
 function database() {
     return new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open("voluntrack.publications", 1);
-        request.onupgradeneeded = () => request.result.createObjectStore("activities");
-        request.onsuccess = () => resolve(request.result);
+        const request = indexedDB.open("voluntrack.publications", 2);
+        request.onupgradeneeded = ({ oldVersion }) => {
+            if (oldVersion < 1) request.result.createObjectStore("activities");
+            request.result
+                .createObjectStore("drafts", { keyPath: "id" })
+                .createIndex("orgId", "orgId");
+        };
+        request.onsuccess = () => {
+            const db = request.result;
+            db.onversionchange = () => db.close();
+            resolve(db);
+        };
         request.onerror = () => reject(request.error);
     });
 }
 
-function include({ activity, cover, shifts: rows }: Publication) {
+function include({ activity, cover, photos, shifts: rows }: Publication) {
     if (activities[activity.id]) return;
-    activities[activity.id] = { ...activity, imageUrl: cover ? URL.createObjectURL(cover) : "" };
+    const imageUrls = (photos ?? (cover ? [cover] : [])).map((file) => URL.createObjectURL(file));
+    activities[activity.id] = { ...activity, imageUrl: imageUrls[0] ?? "", imageUrls };
     shifts.push(...rows);
 }
 
@@ -55,21 +67,60 @@ export function onPublication(refresh: () => void) {
     return () => channel.close();
 }
 
-export async function savePublication(record: Publication) {
+export async function readDrafts(orgId: string): Promise<Draft[]> {
     const db = await database();
     try {
-        await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction("activities", "readwrite");
-            tx.oncomplete = () => resolve();
-            tx.onabort = () => reject(tx.error);
-            tx.objectStore("activities").add(record, record.activity.id);
+        return await new Promise<Draft[]>((resolve, reject) => {
+            const request = db
+                .transaction("drafts")
+                .objectStore("drafts")
+                .index("orgId")
+                .getAll(orgId);
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
         });
     } finally {
         db.close();
     }
-    include(record);
+}
+
+export class DraftConflict extends Error {}
+
+// Check the revision and change both stores in one transaction. A stale editor
+// cannot overwrite newer changes or recreate a draft after it was published.
+export async function writeDraft(draft: Draft, publication?: Publication) {
+    const db = await database();
+    try {
+        await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(["drafts", "activities"], "readwrite");
+            const store = tx.objectStore("drafts");
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error ?? new DraftConflict());
+            if (draft.revision === 1 && !publication) {
+                store.add(draft);
+                return;
+            }
+            const request = store.get(draft.id);
+            request.onsuccess = () => {
+                const current: Draft | undefined = request.result;
+                const expected = publication ? draft.revision : draft.revision - 1;
+                if (!current || current.orgId !== draft.orgId || current.revision !== expected) {
+                    tx.abort();
+                    return;
+                }
+                if (publication) {
+                    tx.objectStore("activities").add(publication, draft.id);
+                    store.delete(draft.id);
+                } else store.put(draft);
+            };
+        });
+    } finally {
+        db.close();
+    }
+    if (!publication) return;
+    include(publication);
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(channelName);
-    channel.postMessage(record.activity.id);
+    channel.postMessage(draft.id);
     channel.close();
 }

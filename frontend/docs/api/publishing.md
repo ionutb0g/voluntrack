@@ -1,25 +1,36 @@
-# Publishing opportunities
+# Organisation activities
 
-Proposed organisation endpoints. Both require an organisation session. Return
-401 if signed out and 403 for personal accounts, including coordinators.
-The session determines the organisation.
+Proposed Django contract for the draft editor. All routes below require an
+organisation session. The session determines the organisation. Return 401
+when signed out, 403 for personal accounts and 404 for another organisation's
+activity.
 
-## GET /api/org/coordinators/
+| Method | Path                                | Result                                                                        |
+| ------ | ----------------------------------- | ----------------------------------------------------------------------------- |
+| GET    | `/api/org/coordinators/`            | Active members with id, name and avatarUrl                                    |
+| GET    | `/api/org/activities/`              | All drafts and published activities, including past events                    |
+| POST   | `/api/org/activities/`              | Create a private draft from a nonblank title, return 201 with id and revision |
+| GET    | `/api/org/activities/{id}/`         | Saved sections, revision and publication status                               |
+| PATCH  | `/api/org/activities/{id}/`         | Save changed fields and return the updated draft                              |
+| POST   | `/api/org/activities/{id}/publish/` | Publish once, returning the same id                                           |
 
-Return active coordinator members as an array of people with `id`, `name` and
-`avatarUrl`. The current Green Streets roster includes Ioana and Mihai.
+The list includes the title, status, earliest shift date and shift count.
+Sort recently edited drafts first. Activity fields can be saved independently.
+Omitted fields remain unchanged. Arrays replace the previous collection. The
+first photograph is the cover. Upload new files as multipart JPEG, PNG or WebP
+parts and preserve their order. The editor uses local dates and sends UTC.
 
-## POST /api/org/activities/
-
-Accept multipart form data with a JSON `activity` part and an optional `cover`
-file (JPEG, PNG or WebP). The form uses the device's local time and sends UTC
-ISO timestamps.
+Example of a saved draft before publishing
 
 ```json
 {
+    "id": "42",
+    "revision": 4,
+    "status": "draft",
     "title": "Grădina comunitară",
     "description": "Pregătim grădina pentru primăvară.",
     "locationName": "Intrarea dinspre lac",
+    "photos": [],
     "coordinatorIds": ["ioana"],
     "shifts": [
         { "startsAt": "2027-04-15T06:00:00Z", "endsAt": "2027-04-15T07:35:00Z", "capacity": 7 }
@@ -27,16 +38,18 @@ ISO timestamps.
 }
 ```
 
-Trim and require all three text fields. Require at least one active coordinator
-from this organisation and one future shift. Each shift must end after it
-starts and have a positive integer capacity. Reject the entire request on
-validation failure with 400 and a JSON `error` string.
+Include the current revision when saving or publishing. Reject stale writes
+and writes to published activities with 409. Never expose drafts to volunteers
+or assigned coordinators, including via direct links.
 
-Create the activity, coordinator assignments and shifts atomically. Return
-201 with the new `id`. The opportunity appears immediately in Explore, the
-organisation workspace and the assigned coordinators' workspaces. Each shift
-starts with all spots available. Estimate one gem per started ten minutes
-on each shift, so this example awards up to ten gems.
+Publishing requires a title, description, meeting location, at least one active
+coordinator from the organisation and at least one shift. Photos are optional.
+Each shift must start in the future, end after its start and have positive
+integer capacity. Return 400 with a JSON `error` string for invalid data.
 
-The mock stores publications in IndexedDB and notifies other tabs on the same
-origin. Applications and attendance remain in memory.
+Publish the activity, coordinator assignments and shifts atomically. Each shift
+starts with all spots available. Estimate one gem per started ten minutes per
+shift. The example above awards up to ten gems.
+
+The mock stores drafts and published records separately in IndexedDB. Publishing
+notifies other tabs on the same origin. Applications and attendance remain in memory.

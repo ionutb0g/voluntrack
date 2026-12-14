@@ -1,12 +1,7 @@
-import { getWorkspace } from "#lib/api/activities.ts";
+import { listActivities } from "#lib/api/publishing.ts";
 import type { PageLoad } from "./$types";
-
-export const load: PageLoad = async ({ parent }) => {
-    const { account } = await parent();
-    return {
-        workspace:
-            account?.accountType === "organisation"
-                ? await getWorkspace(account.organisationId)
-                : null,
-    };
+export const load: PageLoad = async ({ parent, url }) => {
+    await parent();
+    const drafts = url.searchParams.has("drafts");
+    return { drafts, activities: (await listActivities()).filter((a) => !drafts || a.draft) };
 };
