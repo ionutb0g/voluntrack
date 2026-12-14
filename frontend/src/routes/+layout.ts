@@ -1,13 +1,12 @@
 import { redirect } from "@sveltejs/kit";
-import { currentAccount, home } from "#lib/api/auth.ts";
-import { getNextShift } from "#lib/api/shifts.ts";
+import { currentAccount, home, getNextShift } from "#lib/api/client.ts";
 import type { LayoutLoad } from "./$types";
 
 export const ssr = false;
 export const prerender = true;
 
 export const load: LayoutLoad = async ({ url }) => {
-    const account = currentAccount();
+    const account = await currentAccount();
     const path = url.pathname;
     const publicPage = path === "/login" || path === "/register";
     if (!account) {

@@ -7,13 +7,10 @@
 	import { page } from "$app/state";
 	import TabBar from "#lib/components/TabBar.svelte";
 	import ActivityLayer from "#lib/components/activity/ActivityLayer.svelte";
-	import { watchChallenges } from "#lib/api/challenges.ts";
-	import { watchAttendance } from "#lib/api/attendance.ts";
+	import { watchChanges } from "#lib/api/client.ts";
 	import { layer, refreshActivity } from "#lib/navigation/activity-layer.svelte.ts";
 	import ClockInFab from "#lib/components/shifts/ClockInFab.svelte";
 	import { onMount } from "svelte";
-	import { onApplicationsChanged } from "#lib/api/mock/db.ts";
-	import { onPublication } from "#lib/api/mock/publications.ts";
 	import { onNavigate, refreshAll } from "$app/navigation";
 	import { visibleImagesReady } from "#lib/navigation/images.ts";
 
@@ -29,10 +26,10 @@
 	const showTabBar = $derived(TAB_ROOTS.includes(page.url.pathname));
 	const covered = $derived(!!page.state.activity);
 
-	onMount(() => watchChallenges(() => void (page.state.activity ? refreshActivity() : refreshAll())));
-	onMount(() => watchAttendance(() => void (page.state.activity ? refreshActivity() : refreshAll())));
-	onMount(() => onApplicationsChanged(() => void refreshAll()));
-	onMount(() => onPublication(() => void refreshAll()));
+	onMount(() => {
+		if (!data.account) return;
+		return watchChanges(() => void (page.state.activity ? refreshActivity() : refreshAll()));
+	});
 
 	onNavigate((navigation) => {
 		const from = navigation.from?.url.pathname;

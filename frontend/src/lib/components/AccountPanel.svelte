@@ -1,8 +1,9 @@
 <script lang="ts">
+    import { toast } from "svelte-sonner";
     import { initials } from "#lib/format.ts";
     import type { Snippet } from "svelte";
     import { ChevronRightIcon, LogOutIcon } from "@lucide/svelte";
-    import { logout, type Account } from "#lib/api/auth.ts";
+    import { logout, type Account } from "#lib/api/client.ts";
     import * as Avatar from "./ui/avatar/index.ts";
     import * as Item from "./ui/item/index.ts";
     import { Button } from "./ui/button/index.ts";
@@ -56,9 +57,13 @@
     <Button
         class="h-12 w-full"
         variant="outline"
-        onclick={() => {
-            logout();
-            location.replace("/login");
+        onclick={async () => {
+            try {
+                await logout();
+                location.replace("/login");
+            } catch {
+                toast.error("Deconectarea a eșuat. Încearcă din nou.");
+            }
         }}
     >
         <LogOutIcon /> Deconectează-te

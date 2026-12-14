@@ -1,6 +1,6 @@
 <script lang="ts">
     import { HeartHandshakeIcon, EyeIcon, EyeOffIcon, ArrowRightIcon } from "@lucide/svelte";
-    import { AuthError, home, login, register } from "#lib/api/auth.ts";
+    import { AuthError, home, login, register } from "#lib/api/client.ts";
     import { Button } from "./ui/button/index.ts";
     import * as Field from "./ui/field/index.ts";
     import * as InputGroup from "./ui/input-group/index.ts";
@@ -31,7 +31,6 @@
             const account = registering
                 ? await register(name, email, password)
                 : await login(email, password);
-            // Start the in-memory volunteer data and navigation history for this account.
             location.replace(home(account));
         } catch (e) {
             error =
