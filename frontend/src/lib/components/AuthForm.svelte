@@ -127,7 +127,7 @@
             </Button>
         </Field.Group>
     </form>
-    <Field.Description class="mt-6 text-center text-sm">
+    <Field.Description class="last:mt-4 text-center text-sm">
         {registering ? "Ai deja cont?" : "Nu ai cont?"}
         <Button
             variant="link"
