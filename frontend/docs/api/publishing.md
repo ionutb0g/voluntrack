@@ -31,12 +31,15 @@ Example of a saved draft before publishing
     "description": "Pregătim grădina pentru primăvară.",
     "locationName": "Intrarea dinspre lac",
     "cover": null,
+    "challengeBudget": 100,
     "coordinatorIds": ["ioana"],
     "shifts": [
         { "startsAt": "2027-04-15T06:00:00Z", "endsAt": "2027-04-15T07:35:00Z", "capacity": 7 }
     ]
 }
 ```
+
+Set `challengeBudget` to a nonnegative integer per volunteer. Default to zero. See [activity challenges](challenges.md) for allocation and award rules.
 
 Include the current revision when saving or publishing. Reject stale writes
 and writes to published activities with 409. Never expose drafts to volunteers

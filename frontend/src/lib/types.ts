@@ -35,6 +35,14 @@ export type Shift = {
 };
 
 export type ActivityDetail = {
+    challengeBudget: number;
+    challenges: {
+        id: string;
+        title: string;
+        description: string;
+        gems: number;
+        completed: boolean;
+    }[];
     id: string;
     title: string;
     description: string;

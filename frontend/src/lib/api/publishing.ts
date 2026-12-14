@@ -4,6 +4,7 @@ import { activities, shifts, people } from "./mock/db.ts";
 import { readDrafts, writeDraft, DraftConflict, loadPublications } from "./mock/publications.ts";
 
 export type Opportunity = {
+    challengeBudget: number;
     title: string;
     description: string;
     locationName: string;
@@ -47,6 +48,8 @@ export function validateOpportunity(input: Opportunity, roster: string[], now = 
 
 function validateSections(input: Opportunity, roster: string[], now: number, previous?: Draft) {
     if (!input.title.trim()) throw new PublicationError("Adaugă un titlu.");
+    if (!Number.isSafeInteger(input.challengeBudget) || input.challengeBudget < 0)
+        throw new PublicationError("Bugetul trebuie să fie un număr întreg pozitiv sau zero.");
     if (input.cover && !["image/jpeg", "image/png", "image/webp"].includes(input.cover.type)) {
         throw new PublicationError("Alege o fotografie JPG, PNG sau WebP.");
     }
@@ -139,6 +142,7 @@ export async function createDraft(title: string) {
         description: "",
         locationName: "",
         cover: null,
+        challengeBudget: 0,
         coordinatorIds: [],
         shifts: [],
         updated: Date.now(),
@@ -185,6 +189,7 @@ export async function publishDraft(id: string, revision: number) {
             description: input.description.trim(),
             locationName: input.locationName.trim(),
             distanceKm: null,
+            challengeBudget: input.challengeBudget,
             coordinatorIds: [...new Set(input.coordinatorIds)],
         },
         cover: input.cover,

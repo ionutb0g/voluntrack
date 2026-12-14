@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { allocated } from "#lib/challenges.ts";
     import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { goto } from "$app/navigation";
     import { toast } from "svelte-sonner";
@@ -25,6 +26,7 @@
     let { data }: PageProps = $props();
     let draft = $derived(data.draft);
     const activity = $derived(draft ?? data.published);
+    const used = $derived(allocated(data.published?.challenges ?? []));
     const names = $derived(
         draft
             ? data.people.filter((p) => draft?.coordinatorIds.includes(p.id))
@@ -141,6 +143,14 @@
                     <MapPinIcon class="size-4 shrink-0" />{activity.locationName ||
                         "Loc de întâlnire nespecificat"}
                 </p>
+                <div class="grid gap-1 border-t pt-3">
+                    <p class="font-semibold">
+                        Provocări · {activity.challengeBudget} diamante per voluntar
+                    </p>
+                    <p class="text-muted-foreground">
+                        {used} alocate · {activity.challengeBudget - used} disponibile
+                    </p>
+                </div>
             </Card.Content>
         </Card.Root>
         <Card.Root class="bg-background">

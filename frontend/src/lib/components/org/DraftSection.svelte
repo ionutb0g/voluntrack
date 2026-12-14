@@ -54,6 +54,7 @@
             .toISOString()
             .slice(0, 16);
     }
+    let challengeBudget = $state(original.challengeBudget);
     let title = $state(original.title);
     let description = $state(original.description);
     let locationName = $state(original.locationName);
@@ -95,6 +96,7 @@
         switch (section) {
             case "details":
                 return {
+                    challengeBudget,
                     title: title.trim(),
                     description: description.trim(),
                     locationName: locationName.trim(),
@@ -167,6 +169,23 @@
                         placeholder="Adresa sau un punct de reper"
                     /></Field.Field
                 >
+                <Field.Field>
+                    <Field.Label for="budget">Buget de provocări per voluntar</Field.Label>
+                    <Input
+                        id="budget"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        step="1"
+                        required
+                        class={field}
+                        bind:value={challengeBudget}
+                    />
+                    <Field.Description
+                        >Diamante disponibile pentru provocări. Lasă 0 pentru o activitate fără
+                        provocări.</Field.Description
+                    >
+                </Field.Field>
             {:else if section === "cover"}
                 <Cover file={cover} />
                 <div>

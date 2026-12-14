@@ -1,3 +1,4 @@
+import { challengesFor } from "./challenges.ts";
 import { readAttendance } from "./attendance.ts";
 import { acceptedCoordinators, assignedIds } from "./mock/invitations.ts";
 import { activeApplication, conflictingShift } from "./conflicts.ts";
@@ -120,6 +121,7 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
     if (!a) return null;
     const org = organisations[a.orgId];
     const accepted = acceptedCoordinators(a.orgId);
+    const userId = currentAccount()?.id;
     return {
         id: a.id,
         title: a.title,
@@ -128,6 +130,14 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         locationName: a.locationName,
         distanceKm: a.distanceKm,
         organisation: { ...org },
+        challengeBudget: a.challengeBudget ?? 0,
+        challenges: challengesFor(id).map(({ id, title, description, gems, awards }) => ({
+            id,
+            title,
+            description,
+            gems,
+            completed: awards.some((a) => a.userId === userId),
+        })),
         isCoordinator: assignedIds(a).includes(currentAccount()?.id ?? ""),
         coordinators: assignedIds(a).map((pid) => ({
             ...(people[pid] ?? accepted.find((person) => person.id === pid)!),

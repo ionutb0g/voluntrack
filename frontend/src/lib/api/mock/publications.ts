@@ -81,6 +81,7 @@ export async function readDrafts(orgId: string): Promise<Draft[]> {
                 resolve(
                     request.result.map(({ photos, ...draft }: Draft & { photos?: File[] }) => ({
                         ...draft,
+                        challengeBudget: draft.challengeBudget ?? 0,
                         cover: draft.cover ?? photos?.[0] ?? null,
                     })),
                 );

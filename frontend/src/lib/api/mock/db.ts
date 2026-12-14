@@ -14,6 +14,7 @@ export type ShiftRow = {
 };
 
 export type ActivityRow = {
+    challengeBudget?: number;
     id: string;
     orgId: string;
     title: string;
@@ -247,6 +248,7 @@ export const activities: Record<string, ActivityRow> = {
         description:
             "Plantăm 300 de puieți de stejar și tei pe latura de est a parcului. Lucrăm în echipe de câte 4, cu un coordonator la fiecare grup.\n\nUneltele sunt asigurate. Îmbracă-te gros și adu mănuși dacă ai.",
         imageUrl: photo("titan-trees"),
+        challengeBudget: 100,
         locationName: "Parcul Titan, intrarea dinspre Liviu Rebreanu",
         distanceKm: 2.4,
         coordinatorIds: ["ioana", "mihai"],
