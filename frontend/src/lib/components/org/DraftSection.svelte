@@ -10,11 +10,12 @@
 
 <script lang="ts">
     import { getLocalTimeZone, today, parseDate, type DateValue } from "@internationalized/date";
-    import { Calendar, Day } from "../ui/calendar/index.ts";
+    import ShiftDate from "./ShiftDate.svelte";
     import { untrack } from "svelte";
     import { ImagePlusIcon } from "@lucide/svelte";
     import {
         publicationMessage,
+        PublicationError,
         updateDraft,
         type Draft,
         type Opportunity,
@@ -62,37 +63,28 @@
     const existing = new Set(original.shifts.map((s) => localTime(s.startsAt).slice(0, 10)));
     const from = localTime(shift?.startsAt);
     const to = localTime(shift?.endsAt);
-    let date = $state<DateValue | undefined>(from ? parseDate(from.slice(0, 10)) : undefined);
-    let dates = $state<DateValue[]>([]);
-    const selected = $derived(shift ? (date ? [date] : []) : dates);
+    let startDate = $state<DateValue | undefined>(from ? parseDate(from.slice(0, 10)) : undefined);
+    let endDate = $state<DateValue | undefined>(to ? parseDate(to.slice(0, 10)) : undefined);
     let start = $state(from.slice(11));
     let end = $state(to.slice(11));
     let capacity = $state(shift?.capacity?.toString() ?? "");
-    const offset = shift
-        ? (Date.parse(to.slice(0, 10)) - Date.parse(from.slice(0, 10))) / 86400000
-        : 0;
-    let overnight = $state(offset > 0);
-    let daysLater = $state(String(offset || 1));
-    const extraDays = $derived(overnight ? Number(daysLater) : 0);
-    const calendar = {
-        minValue,
-        locale: "ro-RO",
-        weekStartsOn: 1,
-        disableDaysOutsideMonth: true,
-        class: "mx-auto w-fit p-0 [--cell-size:min(11vw,2.25rem)]",
-    } as const;
 
-    function interval(day: DateValue) {
-        const first = day.toString();
-        const last = day.add({ days: extraDays }).toString();
-        return [new Date(first + "T" + start), new Date(last + "T" + end)] as const;
+    function chooseStart(day: DateValue) {
+        if (!endDate || endDate.compare(day) < 0 || endDate.toString() === startDate?.toString()) {
+            endDate = day;
+        }
+        startDate = day;
     }
-    const estimates = $derived.by(() => {
-        if (!start || !end || !Number.isSafeInteger(extraDays)) return [];
-        return selected.map((day) => {
-            const [a, b] = interval(day);
-            return shiftGems(b.getTime() - a.getTime());
-        });
+
+    const interval = $derived.by(() => {
+        if (!startDate || !endDate || !start || !end) return null;
+        const a = new Date(startDate.toString() + "T" + start);
+        const b = new Date(endDate.toString() + "T" + end);
+        return {
+            startsAt: a.toISOString(),
+            endsAt: b.toISOString(),
+            duration: b.getTime() - a.getTime(),
+        };
     });
     const label = $derived(
         section === "shift" ? (shift ? "Editează tura" : "Adaugă o tură") : sections[section][0],
@@ -115,15 +107,13 @@
                 return { cover };
             case "shift": {
                 const shifts = [...original.shifts];
-                const added = selected.map((day) => {
-                    const [a, b] = interval(day);
-                    return {
-                        startsAt: a.toISOString(),
-                        endsAt: b.toISOString(),
-                        capacity: Number(capacity),
-                    };
+                if (!interval)
+                    throw new PublicationError("Alege data și ora de început și de sfârșit.");
+                shifts.splice(shift ? index : shifts.length, shift ? 1 : 0, {
+                    startsAt: interval.startsAt,
+                    endsAt: interval.endsAt,
+                    capacity: Number(capacity),
                 });
-                shifts.splice(shift ? index : shifts.length, shift ? 1 : 0, ...added);
                 shifts.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
                 return { shifts };
             }
@@ -152,9 +142,8 @@
         }
     }
     title={label}
-    description={section === "shift" && !shift
-        ? "Selectează una sau mai multe zile pentru același program."
-        : sections[section][1]}
+    wide={section === "shift"}
+    description={sections[section][1]}
 >
     <form onsubmit={submit}>
         <Field.Group>
@@ -234,54 +223,48 @@
                     >
                 {/each}
             {:else}
-                {#snippet cell({ day }: { day: DateValue })}
-                    <Day
-                        class={[
-                            "[&[data-today]:not([data-selected])]:bg-muted! [&[data-today]:not([data-selected])]:text-foreground! data-selected:hover:text-primary-foreground!",
-                            existing.has(day.toString())
-                                ? "relative after:absolute after:bottom-0.5 after:size-1 after:rounded-full after:bg-current"
-                                : "",
-                        ]}
-                    />
-                {/snippet}
-                {#if shift}
-                    <Calendar {...calendar} type="single" bind:value={date} day={cell} />
-                {:else}
-                    <Calendar {...calendar} type="multiple" bind:value={dates} day={cell} />
-                {/if}
-                <Field.Description class="text-center" aria-live="polite">
-                    {selected.length === 1 ? "O zi selectată" : selected.length + " zile selectate"}
-                    {#if existing.size}
-                        • Zile cu ture{/if}
-                </Field.Description>
-                <div class="grid grid-cols-2 gap-3">
-                    <Field.Field>
-                        <Field.Label for="start">Început</Field.Label>
-                        <Input id="start" type="time" required bind:value={start} class={field} />
-                    </Field.Field>
-                    <Field.Field>
-                        <Field.Label for="end">Sfârșit</Field.Label>
-                        <Input id="end" type="time" required bind:value={end} class={field} />
-                    </Field.Field>
+                <div class="grid gap-4 @lg:grid-cols-2">
+                    <Field.Set class="min-w-0 gap-0">
+                        <Field.Legend>Început</Field.Legend>
+                        <div class="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2">
+                            <ShiftDate
+                                label="Data de început"
+                                value={startDate}
+                                {minValue}
+                                {existing}
+                                select={chooseStart}
+                            />
+                            <Input
+                                aria-label="Ora de început"
+                                type="time"
+                                required
+                                bind:value={start}
+                                class="h-11 bg-background px-2 text-sm md:text-sm"
+                            />
+                        </div>
+                    </Field.Set>
+                    <Field.Set class="min-w-0 gap-0">
+                        <Field.Legend>Sfârșit</Field.Legend>
+                        <div class="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-2">
+                            <ShiftDate
+                                label="Data de sfârșit"
+                                value={endDate}
+                                minValue={startDate && startDate.compare(minValue) > 0
+                                    ? startDate
+                                    : minValue}
+                                {existing}
+                                select={(day) => (endDate = day)}
+                            />
+                            <Input
+                                aria-label="Ora de sfârșit"
+                                type="time"
+                                required
+                                bind:value={end}
+                                class="h-11 bg-background px-2 text-sm md:text-sm"
+                            />
+                        </div>
+                    </Field.Set>
                 </div>
-                <Field.Field orientation="horizontal">
-                    <Checkbox id="overnight" bind:checked={overnight} />
-                    <Field.Label for="overnight">Se termină în altă zi</Field.Label>
-                </Field.Field>
-                {#if overnight}
-                    <Field.Field>
-                        <Field.Label for="later">Zile până la încheiere</Field.Label>
-                        <Input
-                            id="later"
-                            type="number"
-                            min="1"
-                            step="1"
-                            required
-                            bind:value={daysLater}
-                            class={field}
-                        />
-                    </Field.Field>
-                {/if}
                 <Field.Field
                     ><Field.Label for="capacity">Locuri disponibile</Field.Label><Input
                         id="capacity"
@@ -294,10 +277,10 @@
                         class={field}
                     /></Field.Field
                 >
-                {#if estimates.length && Math.min(...estimates) > 0}
-                    {@const gems = Math.min(...estimates)}
+                {#if interval && interval.duration > 0}
+                    {@const gems = shiftGems(interval.duration)}
                     <Field.Description
-                        >{gems}{#if gems !== Math.max(...estimates)}–{Math.max(...estimates)}{/if}
+                        >{gems}
                         {gems === 1 ? "diamant" : "diamante"} pentru tura completă</Field.Description
                     >
                 {/if}
@@ -310,11 +293,9 @@
                 <Button
                     type="submit"
                     class="h-11 text-sm"
-                    disabled={busy || (section === "shift" && !selected.length)}
+                    disabled={busy || (section === "shift" && !interval)}
                 >
-                    {section === "shift" && !shift && selected.length > 1
-                        ? "Adaugă " + selected.length + " ture"
-                        : "Salvează"}
+                    Salvează
                 </Button>
             </div>
         </Field.Group>
