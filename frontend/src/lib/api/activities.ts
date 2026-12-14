@@ -1,0 +1,122 @@
+// Activity API. Mocked for now; each function notes the endpoint it stands in for,
+// so swapping to fetch() later doesn't change any component.
+import type { ActivityCard, ActivityDetail, MyApplication, Shift } from "#lib/types.ts";
+import {
+    activities,
+    attendances,
+    myApplications,
+    organisationProfiles,
+    organisations,
+    people,
+    shifts,
+    unreadUpdates,
+    type ShiftRow,
+} from "./mock/db.ts";
+
+const delay = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+
+export function toShift(row: ShiftRow, gemRatePerHour: number): Shift {
+    const hours = (row.endsAt.getTime() - row.startsAt.getTime()) / 36e5;
+    const app = myApplications.get(row.id);
+    return {
+        id: row.id,
+        startsAt: row.startsAt.toISOString(),
+        endsAt: row.endsAt.toISOString(),
+        capacity: row.capacity,
+        spotsLeft: Math.max(0, row.capacity - row.confirmedCount),
+        gems: Math.round(hours * gemRatePerHour),
+        myApplication: app ? { ...app } : null,
+        attendance: toAttendance(row.id),
+    };
+}
+
+export function toAttendance(shiftId: string) {
+    const a = attendances.get(shiftId);
+    return a
+        ? {
+              clockedInAt: a.clockedInAt.toISOString(),
+              clockedOutAt: a.clockedOutAt?.toISOString() ?? null,
+          }
+        : null;
+}
+
+/**
+ * GET /api/activities/?cursor=…  (no pagination in the mock yet)
+ * Activities that still have upcoming shifts, sorted by their next open shift
+ * (one with free spots), then by their next shift at all.
+ */
+export async function getActivities(): Promise<ActivityCard[]> {
+    await delay();
+    const now = Date.now();
+    const cards = Object.values(activities).flatMap((a) => {
+        const own = shifts
+            .filter((s) => s.activityId === a.id && s.endsAt.getTime() > now)
+            .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime());
+        if (!own.length) return [];
+        const org = organisations[a.orgId];
+        const nextOpen = own.find((s) => s.confirmedCount < s.capacity) ?? own[0];
+        const card: ActivityCard = {
+            id: a.id,
+            title: a.title,
+            description: a.description,
+            imageUrl: a.imageUrl,
+            distanceKm: a.distanceKm,
+            organisation: { id: org.id, name: org.name, logoUrl: org.logoUrl },
+            likes: organisationProfiles[org.id]?.likes ?? 0,
+            startsAt: own[0].startsAt.toISOString(),
+            endsAt: own.at(-1)!.endsAt.toISOString(),
+            shiftsCount: own.length,
+            maxGems: own.reduce((sum, s) => sum + toShift(s, org.gemRatePerHour).gems, 0),
+        };
+        return [{ card, sortKey: nextOpen.startsAt.getTime() }];
+    });
+    return cards.sort((x, y) => x.sortKey - y.sortKey).map((c) => c.card);
+}
+
+/** GET /api/activities/:id/ */
+export async function getActivity(id: string): Promise<ActivityDetail | null> {
+    await delay();
+    const a = activities[id];
+    if (!a) return null;
+    const org = organisations[a.orgId];
+    return {
+        id: a.id,
+        title: a.title,
+        description: a.description,
+        imageUrl: a.imageUrl,
+        locationName: a.locationName,
+        distanceKm: a.distanceKm,
+        organisation: { ...org },
+        coordinators: a.coordinatorIds.map((pid) => ({ ...people[pid] })),
+        shifts: shifts
+            .filter((s) => s.activityId === id)
+            .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())
+            .map((s) => toShift(s, org.gemRatePerHour)),
+        unreadUpdates: unreadUpdates[a.id] ?? 0,
+    };
+}
+
+/** POST /api/shifts/:id/apply/ — full shifts put the volunteer on the waitlist. */
+export async function applyToShift(shiftId: string): Promise<MyApplication> {
+    // await delay(400);
+    const row = shifts.find((s) => s.id === shiftId);
+    if (!row) throw new Error("Shift not found");
+    const full = row.confirmedCount >= row.capacity;
+    const app: MyApplication = full
+        ? { status: "waitlisted", waitlistPosition: ++row.waitlistCount }
+        : { status: "pending", waitlistPosition: null };
+    myApplications.set(shiftId, app);
+    return { ...app };
+}
+
+/** POST /api/shifts/:id/withdraw/ */
+export async function withdrawFromShift(shiftId: string): Promise<void> {
+    await delay(400);
+    const app = myApplications.get(shiftId);
+    if (!app) return;
+    if (app.status === "confirmed") {
+        const row = shifts.find((s) => s.id === shiftId);
+        if (row) row.confirmedCount--;
+    }
+    myApplications.set(shiftId, { status: "withdrawn", waitlistPosition: null });
+}
