@@ -1,3 +1,6 @@
+import { challengesFor } from "./challenges.ts";
+import { readAttendance } from "./attendance.ts";
+import { acceptedCoordinators, assignedIds } from "./mock/invitations.ts";
 import { activeApplication, conflictingShift } from "./conflicts.ts";
 import { loadPublications } from "./mock/publications.ts";
 import { shiftGems } from "#lib/gems.ts";
@@ -7,8 +10,9 @@ import { currentAccount } from "./auth.ts";
 import type { ActivityCard, ActivityDetail, MyApplication, Shift } from "#lib/types.ts";
 import {
     activities,
-    attendances,
     changeApplication,
+    applicantsFor,
+    writeApplication,
     myApplications,
     organisationProfiles,
     organisations,
@@ -38,18 +42,8 @@ export function toShift(row: ShiftRow): Shift {
               }
             : null,
         myApplication: app ? { ...app } : null,
-        attendance: toAttendance(row.id),
+        attendance: readAttendance(row.id, currentAccount()?.id ?? ""),
     };
-}
-
-export function toAttendance(shiftId: string) {
-    const a = attendances.get(shiftId);
-    return a
-        ? {
-              clockedInAt: a.clockedInAt.toISOString(),
-              clockedOutAt: a.clockedOutAt?.toISOString() ?? null,
-          }
-        : null;
 }
 
 /**
@@ -57,12 +51,12 @@ export function toAttendance(shiftId: string) {
  * Activities that still have upcoming shifts, sorted by their next open shift
  * (one with free spots), then by their next shift at all.
  */
-export async function getActivities(): Promise<ActivityCard[]> {
+export async function getActivities(includePast = false): Promise<ActivityCard[]> {
     await Promise.all([delay(), loadPublications()]);
     const now = Date.now();
     const cards = Object.values(activities).flatMap((a) => {
         const own = shifts
-            .filter((s) => s.activityId === a.id && s.endsAt.getTime() > now)
+            .filter((s) => s.activityId === a.id && (includePast || s.endsAt.getTime() > now))
             .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime());
         if (!own.length) return [];
         const org = organisations[a.orgId];
@@ -99,15 +93,25 @@ export async function getWorkspace(orgId: string) {
             : !account.coordinatorOrganizations.some((org) => org.id === orgId)
     )
         return null;
-    const cards = await getActivities();
-    return {
-        name: organisations[orgId].name,
-        activities: cards.filter(
-            (card) =>
-                card.organisation.id === orgId &&
-                (owner || activities[card.id].coordinatorIds.includes(account.id)),
-        ),
-    };
+    const cards = await getActivities(true);
+    const assigned = cards.filter(
+        (card) =>
+            card.organisation.id === orgId &&
+            (owner || assignedIds(activities[card.id]).includes(account.id)),
+    );
+    const ids = new Set(assigned.map((card) => card.id));
+    const schedule = shifts
+        .filter((row) => ids.has(row.activityId))
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+        .map((row) => ({
+            ...row,
+            startsAt: row.startsAt.toISOString(),
+            endsAt: row.endsAt.toISOString(),
+            pendingCount: applicantsFor(row.id).filter((a) => a.status === "pending").length,
+            title: activities[row.activityId].title,
+            locationName: activities[row.activityId].locationName,
+        }));
+    return { id: orgId, name: organisations[orgId].name, activities: assigned, schedule };
 }
 
 /** GET /api/activities/:id/ */
@@ -116,6 +120,8 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
     const a = activities[id];
     if (!a) return null;
     const org = organisations[a.orgId];
+    const accepted = acceptedCoordinators(a.orgId);
+    const userId = currentAccount()?.id;
     return {
         id: a.id,
         title: a.title,
@@ -124,8 +130,18 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         locationName: a.locationName,
         distanceKm: a.distanceKm,
         organisation: { ...org },
-        isCoordinator: a.coordinatorIds.includes(currentAccount()?.id ?? ""),
-        coordinators: a.coordinatorIds.map((pid) => ({ ...people[pid] })),
+        challengeBudget: a.challengeBudget ?? 0,
+        challenges: challengesFor(id).map(({ id, title, description, gems, awards }) => ({
+            id,
+            title,
+            description,
+            gems,
+            completed: awards.some((a) => a.userId === userId),
+        })),
+        isCoordinator: assignedIds(a).includes(currentAccount()?.id ?? ""),
+        coordinators: assignedIds(a).map((pid) => ({
+            ...(people[pid] ?? accepted.find((person) => person.id === pid)!),
+        })),
         shifts: shifts
             .filter((s) => s.activityId === id)
             .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime())
@@ -139,8 +155,9 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
     const account = currentAccount();
     if (account?.accountType !== "volunteer") throw new Error("Ai nevoie de un cont de voluntar.");
     const row = shifts.find((s) => s.id === shiftId);
-    if (!row) throw new Error("Shift not found");
-    if (activities[row.activityId].coordinatorIds.includes(account.id)) {
+    if (!row || row.endsAt.getTime() <= Date.now())
+        throw new Error("Tura nu mai este disponibilă.");
+    if (assignedIds(activities[row.activityId]).includes(account.id)) {
         throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
     }
     return changeApplication(shiftId, () => {
@@ -162,5 +179,54 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
 export async function withdrawFromShift(shiftId: string): Promise<void> {
     await delay(400);
     if (!myApplications.has(shiftId)) return;
-    await changeApplication(shiftId, () => ({ status: "withdrawn", waitlistPosition: null }));
+    await changeApplication(shiftId, () => {
+        const status = myApplications.get(shiftId)?.status;
+        if (status !== "pending" && status !== "waitlisted")
+            throw new Error("Cererea a fost deja procesată.");
+        return { status: "withdrawn", waitlistPosition: null };
+    });
+}
+
+function managedShift(orgId: string, activityId: string, shiftId: string) {
+    const account = currentAccount();
+    const activity = activities[activityId];
+    if (
+        account?.accountType !== "volunteer" ||
+        !account.coordinatorOrganizations.some((org) => org.id === orgId) ||
+        activity?.orgId !== orgId ||
+        !assignedIds(activity).includes(account.id)
+    )
+        return;
+    return shifts.find((s) => s.id === shiftId && s.activityId === activityId);
+}
+
+export function getApplicants(orgId: string, activityId: string, shiftId: string) {
+    if (!managedShift(orgId, activityId, shiftId)) return null;
+    return applicantsFor(shiftId).map((p) => ({ ...p, attendance: readAttendance(shiftId, p.id) }));
+}
+
+export async function reviewApplication(
+    orgId: string,
+    activityId: string,
+    shiftId: string,
+    userId: string,
+    decision: "confirmed" | "declined",
+) {
+    return writeApplication(userId, shiftId, (apps) => {
+        const row = managedShift(orgId, activityId, shiftId);
+        if (!row || row.endsAt.getTime() <= Date.now())
+            throw new Error("Nu poți gestiona această tură.");
+        const status = apps.get(shiftId)?.status;
+        if (status !== "pending" && status !== "waitlisted")
+            throw new Error("Cererea nu mai este disponibilă.");
+        if (decision === "confirmed") {
+            if (row.confirmedCount >= row.capacity)
+                throw new Error("Nu mai sunt locuri disponibile.");
+            if (assignedIds(activities[activityId]).includes(userId))
+                throw new Error("Voluntarul coordonează această activitate.");
+            if (conflictingShift(row, shifts, apps))
+                throw new Error("Voluntarul are o tură suprapusă.");
+        }
+        return { status: decision, waitlistPosition: null };
+    });
 }

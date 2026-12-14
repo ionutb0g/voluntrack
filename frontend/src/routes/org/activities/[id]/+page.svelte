@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { allocated } from "#lib/challenges.ts";
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { goto } from "$app/navigation";
     import { toast } from "svelte-sonner";
     import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon, MapPinIcon } from "@lucide/svelte";
@@ -7,6 +9,7 @@
         PublicationError,
         updateDraft,
         publishDraft,
+        deleteDraft,
         publicationMessage,
         type Draft,
     } from "#lib/api/publishing.ts";
@@ -23,6 +26,7 @@
     let { data }: PageProps = $props();
     let draft = $derived(data.draft);
     const activity = $derived(draft ?? data.published);
+    const used = $derived(allocated(data.published?.challenges ?? []));
     const names = $derived(
         draft
             ? data.people.filter((p) => draft?.coordinatorIds.includes(p.id))
@@ -53,7 +57,6 @@
     }
     function saved(next: Draft) {
         draft = next;
-        section = undefined;
         error = "";
     }
     async function remove(i: number) {
@@ -64,6 +67,18 @@
         } catch (e) {
             error = publicationMessage(e);
         } finally {
+            busy = false;
+        }
+    }
+    async function discard() {
+        if (!draft || busy) return;
+        busy = true;
+        try {
+            await deleteDraft(draft);
+            await goto("/org?drafts=1", { replace: true, refreshAll: true });
+            toast.success("Ciorna a fost ștearsă.");
+        } catch (e) {
+            error = publicationMessage(e);
             busy = false;
         }
     }
@@ -128,6 +143,14 @@
                     <MapPinIcon class="size-4 shrink-0" />{activity.locationName ||
                         "Loc de întâlnire nespecificat"}
                 </p>
+                <div class="grid gap-1 border-t pt-3">
+                    <p class="font-semibold">
+                        Provocări · {activity.challengeBudget} diamante per voluntar
+                    </p>
+                    <p class="text-muted-foreground">
+                        {used} alocate · {activity.challengeBudget - used} disponibile
+                    </p>
+                </div>
             </Card.Content>
         </Card.Root>
         <Card.Root class="bg-background">
@@ -182,19 +205,48 @@
                                     aria-label={"Editează tura " + (i + 1)}
                                     onclick={() => edit("shift", i)}><PencilIcon /></Button
                                 >
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    disabled={busy}
-                                    aria-label={"Elimină tura " + (i + 1)}
-                                    onclick={() => remove(i)}><Trash2Icon /></Button
+                                <ConfirmAction
+                                    title="Elimini tura?"
+                                    description={startLabel(shift.startsAt) +
+                                        " – " +
+                                        startLabel(shift.endsAt) +
+                                        ". Tura va fi eliminată din ciornă."}
+                                    label="Elimină tura"
+                                    onconfirm={() => remove(i)}
                                 >
+                                    {#snippet children(ask)}
+                                        <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            disabled={busy}
+                                            aria-label={"Elimină tura " + (i + 1)}
+                                            onclick={ask}><Trash2Icon /></Button
+                                        >
+                                    {/snippet}
+                                </ConfirmAction>
                             </div>
                         {/if}
                     </div>
                 {:else}<p class="text-muted-foreground">Nu ai adăugat nicio tură.</p>{/each}
             </Card.Content>
         </Card.Root>
+        {#if draft}
+            <ConfirmAction
+                title="Ștergi ciorna?"
+                description={`„${draft.title}” și toate turele sale vor fi șterse definitiv.`}
+                label="Șterge"
+                onconfirm={discard}
+            >
+                {#snippet children(ask)}
+                    <Button
+                        class="justify-self-start text-destructive"
+                        variant="ghost"
+                        disabled={busy}
+                        onclick={ask}><Trash2Icon /> Șterge ciorna</Button
+                    >
+                {/snippet}
+            </ConfirmAction>
+        {/if}
     </div>
 {/if}
 {#if draft && section}

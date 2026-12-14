@@ -10,6 +10,7 @@ declare global {
     // interface PageData {}
     interface PageState {
       /** Set when an activity is opened as a shallow route on top of Explore. */
+      coordinatorParent?: string;
       activity?: ActivityDetail;
     }
     // interface Platform {}

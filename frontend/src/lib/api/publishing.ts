@@ -1,8 +1,10 @@
+import { acceptedCoordinators, assignedIds, removed, forgetMember } from "./mock/invitations.ts";
 import { currentAccount } from "./auth.ts";
 import { activities, shifts, people } from "./mock/db.ts";
 import { readDrafts, writeDraft, DraftConflict, loadPublications } from "./mock/publications.ts";
 
 export type Opportunity = {
+    challengeBudget: number;
     title: string;
     description: string;
     locationName: string;
@@ -23,8 +25,16 @@ function organisationId() {
 
 // GET /api/org/coordinators/ — the active members of this organisation.
 const members: Record<string, string[]> = { "green-streets": ["ioana", "mihai"] };
+function roster(orgId: string) {
+    return [
+        ...(members[orgId] ?? [])
+            .filter((id) => !removed(orgId, id))
+            .map((id) => ({ ...people[id] })),
+        ...acceptedCoordinators(orgId),
+    ];
+}
 export async function getCoordinators() {
-    return (members[organisationId()] ?? []).map((id) => ({ ...people[id] }));
+    return roster(organisationId());
 }
 
 export function validateOpportunity(input: Opportunity, roster: string[], now = Date.now()) {
@@ -38,6 +48,8 @@ export function validateOpportunity(input: Opportunity, roster: string[], now = 
 
 function validateSections(input: Opportunity, roster: string[], now: number, previous?: Draft) {
     if (!input.title.trim()) throw new PublicationError("Adaugă un titlu.");
+    if (!Number.isSafeInteger(input.challengeBudget) || input.challengeBudget < 0)
+        throw new PublicationError("Bugetul trebuie să fie un număr întreg pozitiv sau zero.");
     if (input.cover && !["image/jpeg", "image/png", "image/webp"].includes(input.cover.type)) {
         throw new PublicationError("Alege o fotografie JPG, PNG sau WebP.");
     }
@@ -110,7 +122,14 @@ export async function listActivities() {
 
 export async function getDraft(id: string) {
     const drafts = await readDrafts(organisationId());
-    return drafts.find((d) => d.id === id);
+    const draft = drafts.find((d) => d.id === id);
+    if (draft) {
+        const active = roster(draft.orgId);
+        draft.coordinatorIds = draft.coordinatorIds.filter((id) =>
+            active.some((person) => person.id === id),
+        );
+    }
+    return draft;
 }
 
 export async function createDraft(title: string) {
@@ -123,6 +142,7 @@ export async function createDraft(title: string) {
         description: "",
         locationName: "",
         cover: null,
+        challengeBudget: 0,
         coordinatorIds: [],
         shifts: [],
         updated: Date.now(),
@@ -143,7 +163,12 @@ export async function updateDraft(draft: Draft, changes: Partial<Opportunity>) {
         updated: Date.now(),
         revision: draft.revision + 1,
     };
-    validateSections(updated, members[orgId] ?? [], Date.now(), draft);
+    validateSections(
+        updated,
+        roster(orgId).map((person) => person.id),
+        Date.now(),
+        draft,
+    );
     await writeDraft(updated);
     return updated;
 }
@@ -152,7 +177,10 @@ export async function publishDraft(id: string, revision: number) {
     const input = await getDraft(id);
     if (!input || input.revision !== revision) throw new DraftConflict();
     const { orgId } = input;
-    validateOpportunity(input, members[orgId] ?? []);
+    validateOpportunity(
+        input,
+        roster(orgId).map((person) => person.id),
+    );
     await writeDraft(input, {
         activity: {
             id,
@@ -161,6 +189,7 @@ export async function publishDraft(id: string, revision: number) {
             description: input.description.trim(),
             locationName: input.locationName.trim(),
             distanceKm: null,
+            challengeBudget: input.challengeBudget,
             coordinatorIds: [...new Set(input.coordinatorIds)],
         },
         cover: input.cover,
@@ -175,4 +204,34 @@ export async function publishDraft(id: string, revision: number) {
         })),
     });
     return id;
+}
+
+export async function deleteDraft(draft: Draft) {
+    if (draft.orgId !== organisationId())
+        throw new PublicationError("Nu ai acces la această activitate.");
+    await writeDraft(draft, "delete");
+}
+
+export async function removeCoordinator(id: string) {
+    const orgId = organisationId();
+    await loadPublications();
+    if (!roster(orgId).some((person) => person.id === id))
+        throw new PublicationError("Coordonatorul nu mai face parte din organizație.");
+    const assignments = Object.values(activities).filter(
+        (a) => a.orgId === orgId && assignedIds(a).includes(id),
+    );
+    const uncovered = assignments.find(
+        (a) =>
+            assignedIds(a).length === 1 &&
+            shifts.some((s) => s.activityId === a.id && s.endsAt.getTime() > Date.now()),
+    );
+    if (uncovered)
+        throw new PublicationError(
+            `„${uncovered.title}” are ture viitoare sau active și ar rămâne fără coordonator.`,
+        );
+    forgetMember(
+        orgId,
+        id,
+        assignments.map((a) => a.id),
+    );
 }

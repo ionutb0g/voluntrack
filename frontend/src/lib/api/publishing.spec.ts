@@ -7,6 +7,7 @@ const activity: Opportunity = {
     description: "Plantăm flori.",
     locationName: "Parcul Central",
     cover: null,
+    challengeBudget: 0,
     coordinatorIds: ["ioana"],
     shifts: [shift],
 };
@@ -38,4 +39,10 @@ it("allows the following calendar day across a month boundary but rejects later 
     }
     expect(() => validate(new Date(2027, 1, 1, 23, 59))).not.toThrow();
     expect(() => validate(new Date(2027, 1, 2, 0))).toThrow("a doua zi");
+});
+
+it.each([-1, 1.5, NaN])("rejects invalid per-volunteer budget %i", (challengeBudget) => {
+    expect(() => validateOpportunity({ ...activity, challengeBudget }, ["ioana"], 0)).toThrow(
+        "Bugetul",
+    );
 });

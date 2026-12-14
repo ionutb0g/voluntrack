@@ -1,5 +1,5 @@
 // Seed data for the mock API. Volunteer applications persist per account.
-// All dates are relative to today, so the data never goes stale.
+// Seed dates are relative to the first visit so attendance survives reloads.
 import { currentAccount } from "../auth.ts";
 import type { ApplicationStatus, Organisation, Person } from "#lib/types.ts";
 
@@ -14,6 +14,7 @@ export type ShiftRow = {
 };
 
 export type ActivityRow = {
+    challengeBudget?: number;
     id: string;
     orgId: string;
     title: string;
@@ -38,7 +39,9 @@ export const organisations: Record<string, Organisation> = {
     "green-streets": {
         id: "green-streets",
         name: "Green Streets",
-        logoUrl: "https://github.com/shadcn.png",
+        get logoUrl() {
+            return globalThis.localStorage?.getItem("voluntrack.logo." + this.id) ?? "https://github.com/shadcn.png";
+        },
     },
     speranta: {
         id: "speranta",
@@ -245,6 +248,7 @@ export const activities: Record<string, ActivityRow> = {
         description:
             "Plantăm 300 de puieți de stejar și tei pe latura de est a parcului. Lucrăm în echipe de câte 4, cu un coordonator la fiecare grup.\n\nUneltele sunt asigurate. Îmbracă-te gros și adu mănuși dacă ai.",
         imageUrl: photo("titan-trees"),
+        challengeBudget: 100,
         locationName: "Parcul Titan, intrarea dinspre Liviu Rebreanu",
         distanceKm: 2.4,
         coordinatorIds: ["ioana", "mihai"],
@@ -308,7 +312,12 @@ export const activities: Record<string, ActivityRow> = {
 
 // --- Shifts -----------------------------------------------------------------
 
-const today = new Date();
+// Keep the same seed schedule across tabs and reloads.
+const seedKey = "voluntrack.mock.schedule";
+const storedEpoch = typeof window !== "undefined" && localStorage.getItem(seedKey);
+const epoch = storedEpoch ? Number(storedEpoch) : Date.now();
+if (typeof window !== "undefined" && !storedEpoch) localStorage.setItem(seedKey, String(epoch));
+const today = new Date(epoch);
 today.setHours(0, 0, 0, 0);
 
 /** Date `dayOffset` days from today at "HH:MM". */
@@ -321,11 +330,11 @@ function at(dayOffset: number, time: string) {
 }
 
 /**
- * Demo helper: a date `minutes` from page load (seconds dropped), so the
+ * Demo helper: a date `minutes` from first visit (seconds dropped), so the
  * clock-in countdown and the active state can be tried without waiting days.
  */
 function soon(minutes: number) {
-    const d = new Date(Date.now() + minutes * 60_000);
+    const d = new Date(epoch + minutes * 60_000);
     d.setSeconds(0, 0);
     return d;
 }
@@ -411,7 +420,7 @@ export const shifts: ShiftRow[] = [
 /** The current volunteer's applications, keyed by shift id. */
 const volunteer = currentAccount();
 const demoVolunteer = volunteer?.id === "volunteer";
-export const myApplications = new Map<string, ApplicationRow>(demoVolunteer ? [
+const alex = new Map<string, ApplicationRow>([
     ["7-1", { status: "confirmed", waitlistPosition: null }], // demo: starts in 6 min
     ["5-1", { status: "confirmed", waitlistPosition: null }], // tomorrow
     ["8-1", { status: "waitlisted", waitlistPosition: 1 }],
@@ -423,31 +432,66 @@ export const myApplications = new Map<string, ApplicationRow>(demoVolunteer ? [
     ["9-1", { status: "declined", waitlistPosition: null }],
     ["10-1", { status: "withdrawn", waitlistPosition: null }],
     ["2-1", { status: "confirmed", waitlistPosition: null }],
-] : []);
+]);
 
-const applicationKey = volunteer?.accountType === "volunteer"
-    ? "voluntrack.applications." + volunteer.id
-    : null;
+const prefix = "voluntrack.applications.";
+const seeds = new Map([["volunteer", alex]]);
+const names = new Map([["volunteer", "Alex Popa"], ["ioana", "Ioana Dumitru"], ["mihai", "Mihai Ionescu"]]);
 
-function restoreApplications() {
-    if (!applicationKey) return;
-    const saved = localStorage.getItem(applicationKey);
-    if (!saved) return;
-    const entries: [string, ApplicationRow][] = JSON.parse(saved);
-    for (const [id, app] of entries) {
-        if (myApplications.get(id)?.status === "confirmed" && app.status !== "confirmed") {
-            const row = shifts.find(s => s.id === id);
-            if (row) row.confirmedCount--;
-        }
-        myApplications.set(id, app);
+// Expand the mock headcounts into individual applications, including Alex's.
+const firstNames = ["Daria", "Victor", "Elena", "Tudor", "Iulia", "Paul", "Mara", "David", "Ana", "Radu"];
+const surnames = ["Stan", "Marin", "Luca", "Ionescu", "Dobre", "Pop", "Matei"];
+for (const row of shifts) {
+    const existing = alex.get(row.id);
+    const pending = row.id === "5-1" ? 2 : 0;
+    for (let i = 0; i < row.confirmedCount + row.waitlistCount + pending; i++) {
+        const position = i - row.confirmedCount + 1;
+        const status = position <= 0 ? "confirmed" : position <= row.waitlistCount ? "waitlisted" : "pending";
+        if (existing?.status === status && (status === "confirmed" ? i === 0 : existing.waitlistPosition === position)) continue;
+        const id = "seed-" + row.id + "-" + i;
+        names.set(id, firstNames[i % firstNames.length] + " " + surnames[i % surnames.length]);
+        seeds.set(id, new Map([[row.id, {status, waitlistPosition: status === "waitlisted" ? position : null}]]));
     }
 }
 
+export const myApplications = new Map<string, ApplicationRow>();
+let records = new Map<string, Map<string, ApplicationRow>>();
+
+export function restoreApplications() {
+    records = new Map(seeds);
+    if (typeof localStorage !== "undefined") {
+        for (const key of Object.keys(localStorage)) {
+            if (!key.startsWith(prefix)) continue;
+            const id = key.slice(prefix.length);
+            records.set(id, new Map(JSON.parse(localStorage.getItem(key) ?? "[]")));
+        }
+    }
+    const rows = new Map(shifts.map(row => [row.id, row]));
+    for (const row of shifts) row.confirmedCount = row.waitlistCount = 0;
+    for (const applications of records.values()) {
+        for (const [id, app] of applications) {
+            const row = rows.get(id);
+            if (!row) continue;
+            if (app.status === "confirmed") row.confirmedCount++;
+            if (app.status === "waitlisted") row.waitlistCount++;
+        }
+    }
+    myApplications.clear();
+    for (const [id, app] of records.get(volunteer?.id ?? "") ?? []) myApplications.set(id, app);
+}
 restoreApplications();
+
+export function applicantsFor(shiftId: string) {
+    return Array.from(records, ([id, apps]) => {
+        const app = apps.get(shiftId);
+        if (!app || app.status === "withdrawn") return null;
+        return {id, name: names.get(id) ?? localStorage.getItem("voluntrack.applicant." + id) ?? "Voluntar", ...app};
+    }).filter(app => app !== null);
+}
 
 export function onApplicationsChanged(refresh: () => void) {
     function sync(event: StorageEvent) {
-        if (!applicationKey || event.key !== applicationKey) return;
+        if (!event.key?.startsWith(prefix)) return;
         restoreApplications();
         refresh();
     }
@@ -455,20 +499,24 @@ export function onApplicationsChanged(refresh: () => void) {
     return () => window.removeEventListener("storage", sync);
 }
 
-// Keep the conflict check and write together across tabs for this volunteer.
-export async function changeApplication(id: string, change: () => ApplicationRow) {
-    if (!applicationKey) throw new Error("Ai nevoie de un cont de voluntar.");
-    const key = applicationKey;
+// Coordinator decisions and volunteer changes share one lock across tabs.
+export async function writeApplication(userId: string, shiftId: string, change: (apps: ReadonlyMap<string,ApplicationRow>) => ApplicationRow) {
     function write() {
         restoreApplications();
-        const app = change();
-        const next = new Map(myApplications);
-        next.set(id, app);
-        localStorage.setItem(key, JSON.stringify([...next]));
+        const next = new Map(records.get(userId));
+        const app = change(next);
+        next.set(shiftId, app);
+        localStorage.setItem(prefix + userId, JSON.stringify([...next]));
         restoreApplications();
         return app;
     }
-    return navigator.locks ? navigator.locks.request(key, write) : write();
+    return navigator.locks ? navigator.locks.request(prefix, write) : write();
+}
+
+export function changeApplication(id: string, change: () => ApplicationRow) {
+    if (volunteer?.accountType !== "volunteer") throw new Error("Ai nevoie de un cont de voluntar.");
+    localStorage.setItem("voluntrack.applicant." + volunteer.id, volunteer.name);
+    return writeApplication(volunteer.id,id,change);
 }
 
 /** Unread announcements per activity, for the current volunteer. */
@@ -478,6 +526,3 @@ export const unreadUpdates: Record<string, number> = demoVolunteer ? {
     "5": 3,
     "7": 1,
 } : {};
-
-/** The current volunteer's clock-ins, keyed by shift id. */
-export const attendances = new Map<string, { clockedInAt: Date; clockedOutAt: Date | null }>();

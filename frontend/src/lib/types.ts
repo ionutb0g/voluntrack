@@ -1,11 +1,6 @@
 // Shapes the frontend expects from the API (JSON → dates are ISO strings).
 
-export type ApplicationStatus =
-    | "pending"
-    | "confirmed"
-    | "waitlisted"
-    | "declined"
-    | "withdrawn";
+export type ApplicationStatus = "pending" | "confirmed" | "waitlisted" | "declined" | "withdrawn";
 
 export type Organisation = {
     id: string;
@@ -40,6 +35,14 @@ export type Shift = {
 };
 
 export type ActivityDetail = {
+    challengeBudget: number;
+    challenges: {
+        id: string;
+        title: string;
+        description: string;
+        gems: number;
+        completed: boolean;
+    }[];
     id: string;
     title: string;
     description: string;
@@ -87,8 +90,13 @@ export type MyShift = {
     unreadUpdates: number;
 };
 
+export type FeedbackVote = "positive" | "negative";
+
 export type Attendance = {
-    clockedInAt: string;
+    feedback?: { vote: FeedbackVote; coordinatorId: string; createdAt: string; gems: number };
+    requestedAt: string;
+    rejected: boolean;
+    clockedInAt: string | null;
     clockedOutAt: string | null;
 };
 

@@ -1,5 +1,5 @@
 import type { Draft } from "../publishing.ts";
-import { activities, shifts, type ActivityRow, type ShiftRow } from "./db.ts";
+import { activities, restoreApplications, shifts, type ActivityRow, type ShiftRow } from "./db.ts";
 
 // The activity, its photo and all shifts are committed as one IndexedDB record.
 // Dates and files survive structured cloning. Blob URLs belong to this page only.
@@ -33,6 +33,7 @@ function include({ activity, cover, photos, shifts: rows }: Publication) {
     const file = cover ?? photos?.[0];
     activities[activity.id] = { ...activity, imageUrl: file ? URL.createObjectURL(file) : "" };
     shifts.push(...rows);
+    restoreApplications();
 }
 
 async function restore(id?: string) {
@@ -80,6 +81,7 @@ export async function readDrafts(orgId: string): Promise<Draft[]> {
                 resolve(
                     request.result.map(({ photos, ...draft }: Draft & { photos?: File[] }) => ({
                         ...draft,
+                        challengeBudget: draft.challengeBudget ?? 0,
                         cover: draft.cover ?? photos?.[0] ?? null,
                     })),
                 );
@@ -94,7 +96,7 @@ export class DraftConflict extends Error {}
 
 // Check the revision and change both stores in one transaction. A stale editor
 // cannot overwrite newer changes or recreate a draft after it was published.
-export async function writeDraft(draft: Draft, publication?: Publication) {
+export async function writeDraft(draft: Draft, publication?: Publication | "delete") {
     const db = await database();
     try {
         await new Promise<void>((resolve, reject) => {
@@ -115,7 +117,8 @@ export async function writeDraft(draft: Draft, publication?: Publication) {
                     return;
                 }
                 if (publication) {
-                    tx.objectStore("activities").add(publication, draft.id);
+                    if (publication !== "delete")
+                        tx.objectStore("activities").add(publication, draft.id);
                     store.delete(draft.id);
                 } else store.put(draft);
             };
@@ -123,7 +126,7 @@ export async function writeDraft(draft: Draft, publication?: Publication) {
     } finally {
         db.close();
     }
-    if (!publication) return;
+    if (!publication || publication === "delete") return;
     include(publication);
     if (typeof BroadcastChannel === "undefined") return;
     const channel = new BroadcastChannel(channelName);

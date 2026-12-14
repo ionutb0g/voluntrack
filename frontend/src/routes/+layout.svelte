@@ -7,7 +7,9 @@
 	import { page } from "$app/state";
 	import TabBar from "#lib/components/TabBar.svelte";
 	import ActivityLayer from "#lib/components/activity/ActivityLayer.svelte";
-	import { layer } from "#lib/navigation/activity-layer.svelte.ts";
+	import { watchChallenges } from "#lib/api/challenges.ts";
+	import { watchAttendance } from "#lib/api/attendance.ts";
+	import { layer, refreshActivity } from "#lib/navigation/activity-layer.svelte.ts";
 	import ClockInFab from "#lib/components/shifts/ClockInFab.svelte";
 	import { onMount } from "svelte";
 	import { onApplicationsChanged } from "#lib/api/mock/db.ts";
@@ -18,9 +20,17 @@
 	let { children, data }: LayoutProps = $props();
 
 	const TAB_ROOTS = ["/", "/shifts", "/rewards", "/profile"];
+	function sameTabGroup(from: string, to: string) {
+		if (TAB_ROOTS.includes(from) && TAB_ROOTS.includes(to)) return true;
+		const coordinator = /^\/coordinator\/([^/]+)(?:\/profile)?$/;
+		const org = coordinator.exec(from)?.[1];
+		return !!org && coordinator.exec(to)?.[1] === org;
+	}
 	const showTabBar = $derived(TAB_ROOTS.includes(page.url.pathname));
 	const covered = $derived(!!page.state.activity);
 
+	onMount(() => watchChallenges(() => void (page.state.activity ? refreshActivity() : refreshAll())));
+	onMount(() => watchAttendance(() => void (page.state.activity ? refreshActivity() : refreshAll())));
 	onMount(() => onApplicationsChanged(() => void refreshAll()));
 	onMount(() => onPublication(() => void refreshAll()));
 
@@ -29,17 +39,20 @@
 		const to = navigation.to?.url.pathname;
 		if (
 			!document.startViewTransition ||
-			layer.instant ||
+			(navigation.type === "popstate" && layer.instant) ||
 			!from ||
 			!to ||
-			from === to ||
-			!TAB_ROOTS.includes(from) ||
-			!TAB_ROOTS.includes(to)
+			from === to
 		) {
 			return;
 		}
+		const detail = /^\/coordinator\/[^/]+(?:\/activities\/[^/]+(?:\/shifts\/[^/]+)?)?$/;
 		const root = document.documentElement;
-		root.dataset.tabTransition = "";
+		const tabs = sameTabGroup(from, to);
+		if (!tabs && (!detail.test(from) || !detail.test(to) ||
+			!(to.startsWith(from + "/") || from.startsWith(to + "/")))) return;
+		const key = tabs ? "tabTransition" : "detailTransition";
+		root.dataset[key] = tabs ? "" : to.length > from.length ? "push" : "pop";
 		return new Promise((resolve) => {
 			const transition = document.startViewTransition(async () => {
 				resolve();
@@ -47,7 +60,7 @@
 				await visibleImagesReady();
 			});
 			transition.finished.finally(
-				() => delete root.dataset.tabTransition,
+				() => delete root.dataset[key],
 			);
 		});
 	});

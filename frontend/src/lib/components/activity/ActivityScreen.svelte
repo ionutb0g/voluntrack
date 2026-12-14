@@ -1,5 +1,7 @@
 <script lang="ts">
     import { Button } from "#lib/components/ui/button/index.ts";
+    import { Badge } from "#lib/components/ui/badge/index.ts";
+    import * as Card from "#lib/components/ui/card/index.ts";
     import * as Empty from "#lib/components/ui/empty/index.ts";
     import * as Tabs from "#lib/components/ui/tabs/index.ts";
     import {
@@ -232,16 +234,39 @@
             </Empty.Root>
         </Tabs.Content>
         <Tabs.Content value="provocari">
-            <Empty.Root class="mt-16 px-4">
-                <Empty.Header>
-                    <Empty.Media variant="icon"><TrophyIcon /></Empty.Media>
-                    <Empty.Title>Provocări</Empty.Title>
-                    <Empty.Description>
-                        Aici vor apărea provocările activității și diamantele pe care le poți
-                        câștiga.
-                    </Empty.Description>
-                </Empty.Header>
-            </Empty.Root>
+            {#if activity.challenges.length}
+                <div class="mx-auto grid max-w-lg gap-4 p-4">
+                    <p class="text-sm text-muted-foreground">
+                        Coordonatorul confirmă fiecare provocare o singură dată pe activitate, după validarea prezenței.
+                    </p>
+                    {#each activity.challenges as challenge (challenge.id)}
+                        <Card.Root class="gap-3 bg-background">
+                            <Card.Header class="flex items-start justify-between gap-3">
+                                <h2 class="font-bold wrap-anywhere">{challenge.title}</h2>
+                                <span class="flex items-center gap-1 font-bold text-primary">
+                                    <GemIcon class="size-4" />+{challenge.gems}
+                                </span>
+                            </Card.Header>
+                            <Card.Content class="grid gap-3 text-sm">
+                                <p class="whitespace-pre-line wrap-anywhere">{challenge.description}</p>
+                                {#if challenge.completed}
+                                    <Badge><TrophyIcon /> Finalizată</Badge>
+                                {:else}
+                                    <Badge variant="outline">Disponibilă</Badge>
+                                {/if}
+                            </Card.Content>
+                        </Card.Root>
+                    {/each}
+                </div>
+            {:else}
+                <Empty.Root class="mt-16 px-4">
+                    <Empty.Header>
+                        <Empty.Media variant="icon"><TrophyIcon /></Empty.Media>
+                        <Empty.Title>Nu există încă provocări</Empty.Title>
+                        <Empty.Description>Aici vor apărea provocările activității.</Empty.Description>
+                    </Empty.Header>
+                </Empty.Root>
+            {/if}
         </Tabs.Content>
     {:else}
         {@render details()}

@@ -1,3 +1,4 @@
+import { earnedGems } from "#lib/attendance.ts";
 // Clock-in / clock-out with toasts. `refresh` reloads whatever shows the shift:
 // refreshAll() by default (keeps page.state, unlike invalidateAll); the activity
 // screen passes its own onchange so an open activity layer updates too.
@@ -7,11 +8,15 @@ import { toast } from "svelte-sonner";
 
 type Refresh = () => Promise<unknown> | void;
 
-export async function clockInWithToast(shiftId: string, title: string, refresh: Refresh = refreshAll) {
+export async function clockInWithToast(
+    shiftId: string,
+    title: string,
+    refresh: Refresh = refreshAll,
+) {
     try {
         await clockIn(shiftId);
         await refresh();
-        toast.success("Ai început tura", { description: title });
+        toast.success("Pontaj trimis spre validare", { description: title });
     } catch {
         toast.error("Nu am putut face clock in", { description: "Încearcă din nou." });
     }
@@ -19,10 +24,10 @@ export async function clockInWithToast(shiftId: string, title: string, refresh: 
 
 export async function clockOutWithToast(shiftId: string, refresh: Refresh = refreshAll) {
     try {
-        await clockOut(shiftId);
+        const record = await clockOut(shiftId);
         await refresh();
         toast.success("Tura s-a încheiat", {
-            description: "Diamantele apar după ce coordonatorul validează tura.",
+            description: `Diamante câștigate: ${earnedGems(record)}.`,
         });
     } catch {
         toast.error("Nu am putut face clock out", { description: "Încearcă din nou." });

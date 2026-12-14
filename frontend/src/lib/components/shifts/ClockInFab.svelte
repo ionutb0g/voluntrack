@@ -52,7 +52,8 @@
             class={[
                 "pointer-events-auto flex h-14 items-center gap-3 rounded-full border py-0 pr-6 pl-1.5 shadow-lg transition-colors",
                 active && "border-transparent bg-primary text-primary-foreground",
-                phase.phase === "on-shift" && "border-primary bg-background",
+                (phase.phase === "on-shift" || phase.phase === "pending") &&
+                    "border-primary bg-background",
                 (phase.phase === "later" || phase.phase === "countdown") &&
                     "bg-muted text-muted-foreground",
             ]}
@@ -65,7 +66,13 @@
             />
             <span class="flex flex-col items-start leading-tight">
                 <span class="font-semibold">
-                    {phase.phase === "on-shift" ? "În tură" : "Clock in"}
+                    {phase.phase === "on-shift"
+                        ? "În tură"
+                        : phase.phase === "pending"
+                          ? "În validare"
+                          : item?.shift.attendance?.rejected
+                            ? "Reîncearcă pontarea"
+                            : "Clock in"}
                 </span>
                 {#if phase.phase === "countdown"}
                     <span class="text-xs tabular-nums">{clockLabel(phase.msUntilStart)}</span>

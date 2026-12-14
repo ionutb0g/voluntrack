@@ -6,7 +6,11 @@
     import * as Avatar from "./ui/avatar/index.ts";
     import * as Item from "./ui/item/index.ts";
     import { Button } from "./ui/button/index.ts";
-    let { account, children }: { account: Account; children?: Snippet } = $props();
+    let {
+        account,
+        children,
+        coordinator = false,
+    }: { coordinator?: boolean; account: Account; children?: Snippet } = $props();
 </script>
 
 <header
@@ -26,7 +30,7 @@
         <h2 class="max-w-full text-2xl font-black wrap-anywhere">{account.name}</h2>
         <p class="max-w-full wrap-anywhere text-muted-foreground">{account.email}</p>
     </section>
-    {#if account.accountType === "volunteer" && account.coordinatorOrganizations.length}
+    {#if !coordinator && account.accountType === "volunteer" && account.coordinatorOrganizations.length}
         <section class="mb-8 grid gap-3">
             <h2 class="text-lg font-bold">Spații de coordonare</h2>
             {#each account.coordinatorOrganizations as org (org.id)}

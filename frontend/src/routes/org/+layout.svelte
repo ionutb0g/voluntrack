@@ -7,7 +7,7 @@
 
 {#if data.account?.accountType === "organisation"}
     <Sidebar.Provider>
-        <OrganisationSidebar account={data.account} />
+        <OrganisationSidebar account={data.account} logoUrl={data.organisation.logoUrl} />
         <Sidebar.Inset class="min-w-0 pb-[calc(2rem+env(safe-area-inset-bottom))]">
             {@render children()}
         </Sidebar.Inset>

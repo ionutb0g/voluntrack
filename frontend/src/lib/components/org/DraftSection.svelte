@@ -9,6 +9,7 @@
 </script>
 
 <script lang="ts">
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { getLocalTimeZone, today, parseDate, type DateValue } from "@internationalized/date";
     import ShiftDate from "./ShiftDate.svelte";
     import { untrack } from "svelte";
@@ -53,6 +54,7 @@
             .toISOString()
             .slice(0, 16);
     }
+    let challengeBudget = $state(original.challengeBudget);
     let title = $state(original.title);
     let description = $state(original.description);
     let locationName = $state(original.locationName);
@@ -94,6 +96,7 @@
         switch (section) {
             case "details":
                 return {
+                    challengeBudget,
                     title: title.trim(),
                     description: description.trim(),
                     locationName: locationName.trim(),
@@ -122,6 +125,7 @@
         busy = true;
         try {
             saved(await updateDraft(original, changes()));
+            open = false;
         } catch (e) {
             error = publicationMessage(e);
             busy = false;
@@ -130,14 +134,11 @@
 </script>
 
 <EditorOverlay
-    editor
-    bind:open={
-        () => open,
-        (v) => {
-            open = v;
-            if (!v) close();
-        }
-    }
+    desktop="sheet"
+    bind:open
+    onOpenChangeComplete={(isOpen) => {
+        if (!isOpen) close();
+    }}
     title={label}
     description={sections[section][1]}
 >
@@ -168,6 +169,23 @@
                         placeholder="Adresa sau un punct de reper"
                     /></Field.Field
                 >
+                <Field.Field>
+                    <Field.Label for="budget">Buget de provocări per voluntar</Field.Label>
+                    <Input
+                        id="budget"
+                        type="number"
+                        inputmode="numeric"
+                        min="0"
+                        step="1"
+                        required
+                        class={field}
+                        bind:value={challengeBudget}
+                    />
+                    <Field.Description
+                        >Diamante disponibile pentru provocări. Lasă 0 pentru o activitate fără
+                        provocări.</Field.Description
+                    >
+                </Field.Field>
             {:else if section === "cover"}
                 <Cover file={cover} />
                 <div>
@@ -193,9 +211,19 @@
                     </Field.Label>
                 </div>
                 {#if cover}
-                    <Button variant="ghost" class="text-destructive" onclick={() => (cover = null)}
-                        >Elimină fotografia</Button
+                    <ConfirmAction
+                        nested
+                        title="Elimini fotografia?"
+                        description="Activitatea va rămâne fără copertă după salvare."
+                        label="Elimină"
+                        onconfirm={() => (cover = null)}
                     >
+                        {#snippet children(ask)}
+                            <Button variant="ghost" class="text-destructive" onclick={ask}
+                                >Elimină fotografia</Button
+                            >
+                        {/snippet}
+                    </ConfirmAction>
                 {/if}
             {:else if section === "people"}
                 {#each people as person}
@@ -278,8 +306,11 @@
             {/if}
             {#if error}<Field.Error>{error}</Field.Error>{/if}
             <div class="sticky bottom-0 flex justify-end gap-3 bg-popover py-2">
-                <Button variant="outline" class="h-11 text-sm" disabled={busy} onclick={close}
-                    >Anulează</Button
+                <Button
+                    variant="outline"
+                    class="h-11 text-sm"
+                    disabled={busy}
+                    onclick={() => (open = false)}>Anulează</Button
                 >
                 <Button
                     type="submit"

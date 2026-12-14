@@ -83,6 +83,46 @@ test("coordinators only manage assigned activities and can still volunteer elsew
     await expect(page).toHaveURL("/coordinator/green-streets");
     await expect(page.getByRole("article")).toHaveCount(2);
     await expect(page.getByText("Plantăm copaci în Parcul Titan")).toBeVisible();
+    const nav = page.getByRole("navigation");
+    await expect(nav.getByRole("link", { name: "Activități" })).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+    await expect(nav.getByRole("link", { name: "Ture" })).toHaveCount(0);
+    await page.evaluate(() => {
+        document.addEventListener("animationstart", (event) => {
+            if (event.animationName === "coordinator-over")
+                document.body.dataset.lastSlide = document.documentElement.dataset.detailTransition;
+        });
+    });
+    await page.getByRole("link", { name: /Plantăm copaci/ }).click();
+    await expect(nav).toHaveCount(0);
+    await expect(page.locator("body")).toHaveAttribute("data-last-slide", "push");
+    await expect(page.getByText("Despre activitate")).toBeVisible();
+    await page.getByRole("tab", { name: "Anunțuri" }).click();
+    await expect(page.getByText(/Aici vor apărea anunțurile/)).toBeVisible();
+    await expect(page.getByText("Despre activitate")).toBeHidden();
+    await page.getByRole("tab", { name: /Ture/ }).click();
+    await page.getByRole("tabpanel").getByRole("link").first().click();
+    await expect(page.getByText(/Voluntari confirmați/)).toBeVisible();
+    await expect(nav).toHaveCount(0);
+    await page.getByRole("link", { name: "Ture", exact: true }).click();
+    await expect(page.locator("body")).toHaveAttribute("data-last-slide", "pop");
+    await expect(page.getByRole("tab", { name: /Ture/ })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("tabpanel").getByRole("link").first().click();
+    const pending = page.locator("section").filter({ hasText: "Cereri în așteptare" });
+    await pending.getByRole("button", { name: "Respinge" }).first().click();
+    await page.getByRole("button", { name: "Respinge cererea" }).click();
+    await expect(page.getByText("Cereri respinse (1)")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("Cereri respinse (1)")).toBeVisible();
+    await page.getByRole("link", { name: "Ture", exact: true }).click();
+    await expect(page.getByRole("tab", { name: /Ture/ })).toHaveAttribute("aria-selected", "true");
+    await page.getByRole("link", { name: "Activități", exact: true }).click();
+    await expect(nav).toBeVisible();
+    await page.goto("/coordinator/green-streets/activities/10/shifts/10-1");
+    await expect(page).toHaveURL("/coordinator/green-streets");
+    await nav.getByRole("link", { name: "Profil" }).click();
     await page.getByRole("link", { name: "Profil de voluntar" }).click();
     await expect(page).toHaveURL("/profile");
     await page.goto("/coordinator/speranta");
@@ -148,6 +188,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await button("Detalii").click();
     await page.getByLabel("Descriere").fill("Pregătim grădina pentru primăvară.");
     await page.getByLabel("Loc de întâlnire").fill("Intrarea dinspre lac");
+    await expect(page.getByLabel("Buget de provocări per voluntar")).toHaveValue("0");
+    await page.getByLabel("Buget de provocări per voluntar").fill("35");
     await save();
     await expect(publish).toBeDisabled();
     await expect(publish).toHaveAccessibleDescription(/coordonator/);
@@ -155,6 +197,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await expect(page.locator("#cover")).toHaveJSProperty("multiple", false);
     await page.locator("#cover").setInputFiles("static/favicon-96x96.png");
     await button("Elimină fotografia").click();
+    await expect(page.getByText("Elimini fotografia?")).toBeVisible();
+    await button("Elimină").click();
     await expect(page.getByAltText("Copertă")).toHaveCount(0);
     await page.locator("#cover").setInputFiles("static/apple-touch-icon.png");
     await expect(page.getByAltText("Copertă")).toBeVisible();
@@ -221,6 +265,16 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await expect(volunteer.getByText("Suprapunere cu altă tură")).toHaveCount(1);
     await volunteer.locator("button:has(time)").nth(1).click();
     await expect(volunteer.getByRole("button", { name: "Aplică", exact: true })).toBeDisabled();
+    await coordinator.getByRole("link", { name: new RegExp(title) }).click();
+    await coordinator.getByRole("tab", { name: "Provocări" }).click();
+    await expect(coordinator.getByText("35 disponibile")).toBeVisible();
+    await coordinator.getByRole("tab", { name: /Ture/ }).click();
+    await coordinator.getByRole("tabpanel").getByRole("link").first().click();
+    await expect(coordinator.getByText("Alex Popa")).toBeVisible();
+    await coordinator.getByRole("button", { name: "Confirmă", exact: true }).click();
+    await expect(coordinator.getByText("Voluntari confirmați (1)")).toBeVisible();
+    await volunteer.reload();
+    await expect(volunteer.getByText("Confirmat", { exact: true }).first()).toBeVisible();
     await volunteer.goto(draftUrl);
     await expect(volunteer).toHaveURL("/");
 });
@@ -281,7 +335,19 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await page.getByRole("button", { name: "Salvează" }).click();
     await expect(page.getByRole("heading", { name: "O zi în parc, ediția a doua" })).toBeVisible();
     await page.getByRole("button", { name: "Elimină tura 1" }).click();
+    const confirmation = page.getByRole("alertdialog");
+    await confirmation.getByRole("button", { name: "Anulează" }).click();
+    await page.getByRole("button", { name: "Elimină tura 1" }).click();
+    await confirmation.getByRole("button", { name: "Elimină tura" }).click();
     await expect(page.getByText("Nu ai adăugat nicio tură.")).toBeVisible();
+    const discard = page.getByRole("button", { name: "Șterge ciorna" });
+    await discard.click();
+    await confirmation.getByRole("button", { name: "Anulează" }).click();
+    await discard.click();
+    await confirmation.getByRole("button", { name: "Șterge" }).click();
+    await expect(page).toHaveURL("/org?drafts=1");
+    await page.reload();
+    await expect(page.getByText("Nu ai ciorne")).toBeVisible();
 });
 
 test("conflicts block other activities but allow adjacent shifts", async ({ page }) => {
@@ -294,4 +360,298 @@ test("conflicts block other activities but allow adjacent shifts", async ({ page
     await page.goto("/activities/5");
     await page.locator("button:has(time)").nth(1).click();
     await expect(page.getByRole("button", { name: "Aplică", exact: true })).toBeEnabled();
+});
+
+test("coordinator invitation requires volunteer acceptance", async ({ page, context }) => {
+    await signIn(page, "office@example.test");
+    await page.getByRole("button", { name: "Meniu" }).click();
+    await page.getByRole("link", { name: "Coordonatori" }).click();
+    const invite = page.getByRole("button", { name: "Invită", exact: true });
+    const send = page.getByRole("button", { name: "Trimite invitația" });
+    const email = page.getByLabel("E-mail");
+    await invite.click();
+    await expect(page.locator('[data-slot="drawer-content"] #invite-email')).toBeVisible();
+    await email.fill("ioana@example.test");
+    await send.click();
+    await expect(page.getByText("Acest voluntar este deja coordonator.")).toBeVisible();
+    await email.fill("alex@example.test");
+    await send.click();
+    await page.getByRole("button", { name: "Revocă", exact: true }).click();
+    await page.getByRole("button", { name: "Revocă invitația" }).click();
+    await expect(page.getByText("Invitații în așteptare")).toHaveCount(0);
+    await invite.click();
+    await email.fill("Alex@example.test");
+    await send.click();
+    await expect(page.getByText("alex@example.test")).toBeVisible();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await invite.click();
+    await expect(page.locator('[data-slot="dialog-content"] #invite-email')).toBeVisible();
+    await email.fill("alex@example.test");
+    await send.click();
+    await expect(page.getByText("Există deja o invitație în așteptare.")).toBeVisible();
+    const volunteer = await context.newPage();
+    await signIn(volunteer, "alex@example.test");
+    await expect(volunteer).toHaveURL("/");
+    await volunteer.goto("/coordinator/green-streets");
+    await expect(volunteer).toHaveURL("/profile");
+    await volunteer.getByRole("button", { name: "Acceptă" }).click();
+    await volunteer.getByRole("link", { name: "Green Streets" }).click();
+    await expect(volunteer).toHaveURL("/coordinator/green-streets");
+    await page.reload();
+    await expect(page.getByText("Alex Popa")).toBeVisible();
+    await page.getByRole("button", { name: "Elimină Ioana Dumitru" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Elimină" }).click();
+    await expect(page.getByText(/ar rămâne fără coordonator/)).toBeVisible();
+    await page.getByRole("button", { name: "Elimină Alex Popa" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Elimină" }).click();
+    await expect(page.getByText("Alex Popa")).toHaveCount(0);
+    await volunteer.reload();
+    await expect(volunteer).toHaveURL("/profile");
+    await expect(page.getByText("Invitații în așteptare")).toHaveCount(0);
+});
+
+test("organisation profile photo persists after saving", async ({ page }) => {
+    await signIn(page, "office@example.test");
+    await page.getByRole("button", { name: "Meniu" }).click();
+    await page.getByRole("link", { name: "Profil" }).click();
+    await page.getByRole("button", { name: "Schimbă fotografia" }).click();
+    await page.getByLabel("Fotografie de profil").setInputFiles("static/apple-touch-icon.png");
+    await expect(page.getByAltText("Previzualizare")).toBeVisible();
+    await page.getByRole("button", { name: "Salvează" }).click();
+    const logo = page.getByAltText("Fotografia organizației");
+    await expect(logo).toHaveAttribute("src", /^data:image/);
+    await page.reload();
+    await expect(logo).toHaveAttribute("src", /^data:image/);
+});
+
+test("coordinator validates a clock-in and volunteer earns gems only for worked time", async ({
+    page,
+    context,
+}) => {
+    test.setTimeout(60000);
+    await page.clock.setFixedTime(new Date("2031-02-01T10:00:00"));
+    await signIn(page, "alex@example.test");
+    await expect(page).toHaveURL("/");
+    const manager = await context.newPage();
+    await signIn(manager, "ioana@example.test");
+    await expect(manager).toHaveURL("/");
+    await page.clock.setFixedTime(new Date("2031-02-02T08:55:00"));
+    await manager.goto("/coordinator/green-streets");
+    await page.reload();
+    await manager.getByRole("link", { name: "Prezență" }).click();
+    const alex = manager.getByRole("listitem").filter({ hasText: "Alex Popa" });
+    await expect(alex).toContainText("Nepontat");
+    await page.getByRole("button", { name: /Clock in/ }).click();
+    await expect(page.getByRole("button", { name: "În validare" })).toBeVisible();
+    await alex.getByRole("button", { name: "Respinge" }).click();
+    await manager.getByRole("button", { name: "Respinge pontajul" }).click();
+    await page.getByRole("button", { name: "Reîncearcă pontarea" }).click();
+    await alex.getByRole("button", { name: "Validează" }).click();
+    await expect(manager.getByLabel("Ora de început")).toHaveValue("2031-02-02T09:00");
+    await manager.getByRole("button", { name: "Salvează" }).click();
+    await expect(page.getByRole("button", { name: /În tură/ })).toContainText("00:00");
+    await page.clock.setFixedTime(new Date("2031-02-02T10:40:00"));
+    await alex.getByRole("button", { name: "Editează ora" }).click();
+    await manager.getByLabel("Ora de început").fill("2031-02-02T09:05");
+    await manager.getByRole("button", { name: "Salvează" }).click();
+    const active = page.getByRole("button", { name: /În tură/ });
+    await expect(active).toContainText("1:35:00");
+    await active.click();
+    await page.getByRole("button", { name: "Clock out" }).click();
+    await page.getByRole("button", { name: "Încheie tura" }).click();
+    await expect(alex).toContainText("10 diamante");
+    await page.goto("/rewards");
+    await page.reload();
+    await expect(page.getByRole("main")).toContainText("Green Streets");
+    await expect(page.getByRole("main")).toContainText("10");
+    await manager.reload();
+    await expect(alex).toContainText("Finalizat");
+    const second = await context.newPage();
+    await signIn(second, "mihai@example.test");
+    await expect(second).toHaveURL("/");
+    await second.goto(manager.url());
+    const sameVolunteer = second.getByRole("listitem").filter({ hasText: "Alex Popa" });
+    await alex.getByRole("button", { name: "Feedback pozitiv" }).click();
+    await sameVolunteer.getByRole("button", { name: "Feedback negativ" }).click();
+    const confirm = (tab: Page) => tab.getByRole("button", { name: "Confirmă feedbackul" }).click();
+    // Queue both writes before either tab can dismiss the other's confirmation.
+    const lockName = "voluntrack.attendance.5-1";
+    await page.evaluate(
+        (name) =>
+            new Promise<void>((ready) => {
+                void navigator.locks.request(
+                    name,
+                    () =>
+                        new Promise<void>((release) => {
+                            window.addEventListener("release-votes", () => release(), {
+                                once: true,
+                            });
+                            ready();
+                        }),
+                );
+            }),
+        lockName,
+    );
+    const queued = () =>
+        page.evaluate(
+            async (name) =>
+                (await navigator.locks.query()).pending?.filter((l) => l.name === name).length,
+            lockName,
+        );
+    try {
+        await confirm(manager);
+        await expect.poll(queued).toBe(1);
+        await confirm(second);
+        await expect.poll(queued).toBe(2);
+    } finally {
+        await page.evaluate(() => window.dispatchEvent(new Event("release-votes")));
+    }
+    await expect(
+        second.getByText("Un coordonator a oferit deja feedback pentru această tură."),
+    ).toBeVisible();
+    for (const row of [alex, sameVolunteer]) {
+        await expect(row.getByRole("button")).toHaveCount(0);
+        await expect(row).toContainText("Feedback pozitiv");
+    }
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Green Streets/ })).toHaveText(
+        "Green Streets 20",
+    );
+});
+
+for (const automatic of [true, false]) {
+    test(
+        automatic
+            ? "automatic checkout caps attendance at shift end and marks absences"
+            : "coordinator closes a volunteer's shift early",
+        async ({ page, context }) => {
+            await page.clock.setFixedTime(new Date("2031-02-01T10:00:00"));
+            await signIn(page, "alex@example.test");
+            await expect(page).toHaveURL("/");
+            const manager = await context.newPage();
+            await signIn(manager, "ioana@example.test");
+            await expect(manager).toHaveURL("/");
+            await page.clock.setFixedTime(new Date("2031-02-02T11:25:00"));
+            await manager.goto("/coordinator/green-streets/activities/5/shifts/5-1?tab=attendance");
+            await page.reload();
+            await page.getByRole("button", { name: /Clock in/ }).click();
+            const alex = manager.getByRole("listitem").filter({ hasText: "Alex Popa" });
+            await alex.getByRole("button", { name: "Validează" }).click();
+            await expect(manager.getByLabel("Ora de început")).toHaveValue("2031-02-02T11:25");
+            await manager.getByRole("button", { name: "Salvează" }).click();
+            await expect(alex).toContainText("În tură");
+            await page.goto("/rewards");
+            await expect(page.getByText("Nu ai încă diamante")).toBeVisible();
+            if (automatic) {
+                await page.clock.setFixedTime(new Date("2031-02-02T13:15:00"));
+                await expect(manager.getByText("Absent", { exact: true }).first()).toBeVisible();
+            } else {
+                await page.clock.setFixedTime(new Date("2031-02-02T11:45:00"));
+                await alex.getByRole("button", { name: "Clock out" }).click();
+                await manager.getByRole("button", { name: "Încheie tura" }).click();
+            }
+            await expect(alex).toContainText(automatic ? "10 diamante" : "2 diamante");
+            await expect(page.getByRole("main")).toContainText("Green Streets");
+            await page.reload();
+            await expect(page.getByRole("main")).toContainText(automatic ? "10" : "2");
+            await manager.reload();
+            await expect(alex).toContainText("Finalizat");
+            await expect(alex.getByRole("button", { name: "Clock out" })).toHaveCount(0);
+            const vote = automatic ? "Feedback pozitiv" : "Feedback negativ";
+            await alex.getByRole("button", { name: vote }).click();
+            await manager.getByRole("button", { name: "Anulează" }).click();
+            await alex.getByRole("button", { name: vote }).click();
+            await manager.getByRole("button", { name: "Confirmă feedbackul" }).click();
+            await expect(alex.getByRole("button")).toHaveCount(0);
+            const wallet = page.getByRole("button", { name: /Green Streets/ });
+            await expect(wallet).toContainText(automatic ? "20" : "0");
+            await wallet.click();
+            await expect(page.getByText(vote, { exact: false })).toContainText(
+                automatic ? "+10" : "-2",
+            );
+            await manager.reload();
+            await expect(alex).toContainText(vote);
+            await expect(alex.getByRole("button")).toHaveCount(0);
+        },
+    );
+}
+
+test("activity challenges require attendance and award gems only once", async ({
+    page,
+    context,
+}) => {
+    test.setTimeout(60000);
+    await page.clock.setFixedTime(new Date("2031-02-01T10:00:00"));
+    await signIn(page, "alex@example.test");
+    await expect(page).toHaveURL("/");
+    const manager = await context.newPage();
+    await signIn(manager, "ioana@example.test");
+    await expect(manager).toHaveURL("/");
+    await page.clock.setFixedTime(new Date("2031-02-02T09:05:00"));
+    await page.goto("/activities/5");
+    await page.getByRole("tab", { name: "Provocări" }).click();
+    await manager.goto("/coordinator/green-streets/activities/5?tab=challenges");
+    const button = (name: string) => manager.getByRole("button", { name, exact: true });
+    await button("Adaugă provocare").click();
+    await manager.getByLabel("Titlu").fill("Sortare");
+    await manager.getByLabel("Descriere").fill("Sortează echipamentele");
+    await manager.getByLabel("Diamante", { exact: true }).fill("101");
+    await expect(button("Salvează")).toBeDisabled();
+    await manager.getByLabel("Diamante", { exact: true }).fill("40");
+    await button("Salvează").click();
+    await expect(manager.getByText("60 disponibile")).toBeVisible();
+    await expect(page.getByText("Disponibilă", { exact: true })).toBeVisible();
+    await button("Acordă diamante").click();
+    await expect(manager.getByText(/Nu există încă voluntari/)).toBeVisible();
+    await manager.goto("/coordinator/green-streets/activities/5/shifts/5-1?tab=attendance");
+    await page.getByRole("tab", { name: "Activitate", exact: true }).click();
+    await page.getByRole("button", { name: "Clock in", exact: true }).click();
+    await manager
+        .getByRole("listitem")
+        .filter({ hasText: "Alex Popa" })
+        .getByRole("button", { name: "Validează" })
+        .click();
+    await button("Salvează").click();
+    await expect(manager.getByText("În tură", { exact: true })).toBeVisible();
+    await page.getByRole("tab", { name: "Provocări" }).click();
+    await manager.goto("/coordinator/green-streets/activities/5?tab=challenges");
+    await button("Acordă diamante").click();
+    await manager.getByRole("checkbox", { name: "Alex Popa" }).click();
+    await button("Confirmă acordarea").click();
+    await expect(manager.getByText("Finalizări: 1")).toBeVisible();
+    await expect(button("Editează Sortare")).toHaveCount(0);
+    await expect(button("Șterge Sortare")).toHaveCount(0);
+    await expect(page.getByText("Finalizată", { exact: true })).toBeVisible();
+    await button("Acordă diamante").click();
+    await expect(manager.getByText(/Toți voluntarii eligibili/)).toBeVisible();
+    await page.goto("/rewards");
+    await page.reload();
+    await page.getByRole("button", { name: /Green Streets.*40/ }).click();
+    await expect(page.getByText("Provocare · Sortare")).toBeVisible();
+});
+
+test("editing and deleting an unawarded challenge releases its budget", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await signIn(page, "ioana@example.test");
+    await expect(page).toHaveURL("/");
+    await page.goto("/coordinator/green-streets/activities/5?tab=challenges");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("Adaugă provocare").click();
+    await expect(page.locator('[data-slot="sheet-content"][data-side="right"]')).toBeVisible();
+    await page.getByLabel("Titlu").fill("Curățenie");
+    await page.getByLabel("Descriere").fill("Strânge echipamentul.");
+    await page.getByLabel("Diamante", { exact: true }).fill("100");
+    await button("Salvează").click();
+    await expect(button("Adaugă provocare")).toBeDisabled();
+    await button("Editează Curățenie").click();
+    await page.getByLabel("Diamante", { exact: true }).fill("25");
+    await button("Salvează").click();
+    await expect(page.getByText("75 disponibile")).toBeVisible();
+    await button("Șterge Curățenie").click();
+    await button("Anulează").click();
+    await button("Șterge Curățenie").click();
+    await button("Șterge").click();
+    await expect(page.getByText("100 disponibile")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("100 disponibile")).toBeVisible();
 });
