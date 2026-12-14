@@ -1,54 +1,16 @@
-# sv
+# Voluntrack frontend
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
-
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
-
-```sh
-# recreate this project
-npx sv@1.7.1 create --template minimal --types ts --add vitest="usages:unit,component" playwright="demo:no" tailwindcss="plugins:typography,forms" devtools="plugins:rolldown,vite,vitest,oxc" sveltekit-adapter="adapter:static" --no-install ./frontend
-```
-
-## Adding features
-
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
+SvelteKit client for volunteers, coordinators and organisations. The current
+client uses a browser mock. For the proposed Django interface, start with the
+[API handoff](docs/api/README.md), [OpenAPI 3.1 file](docs/api/openapi.yaml)
+and [backend integration checklist](docs/api/django.md).
 
 ## Developing
 
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
+From the frontend directory, run `vp install` and then `vp run dev`.
 
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
+Run `vp run check` for Svelte and TypeScript diagnostics and `vp test --run` for unit tests.
 
 ## Building
 
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
+Run `vp run build` and then `vp run preview` to preview the production build.
