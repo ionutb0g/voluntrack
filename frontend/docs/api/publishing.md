@@ -52,4 +52,4 @@ starts with all spots available. Estimate one gem per started ten minutes per
 shift. The example above awards up to ten gems.
 
 The mock stores drafts and published records separately in IndexedDB. Publishing
-notifies other tabs on the same origin. Applications and attendance remain in memory.
+notifies other tabs on the same origin. Applications persist per volunteer in local storage. Attendance remains in memory.

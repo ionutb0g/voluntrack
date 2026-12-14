@@ -1,4 +1,4 @@
-// In-memory mock database. Resets on page reload.
+// Seed data for the mock API. Volunteer applications persist per account.
 // All dates are relative to today, so the data never goes stale.
 import { currentAccount } from "../auth.ts";
 import type { ApplicationStatus, Organisation, Person } from "#lib/types.ts";
@@ -410,7 +410,8 @@ export const shifts: ShiftRow[] = [
 // --- The current volunteer ---------------------------------------------------
 
 /** The current volunteer's applications, keyed by shift id. */
-const demoVolunteer = currentAccount()?.id === "volunteer";
+const volunteer = currentAccount();
+const demoVolunteer = volunteer?.id === "volunteer";
 export const myApplications = new Map<string, ApplicationRow>(demoVolunteer ? [
     ["7-1", { status: "confirmed", waitlistPosition: null }], // demo: starts in 6 min
     ["5-1", { status: "confirmed", waitlistPosition: null }], // tomorrow
@@ -424,6 +425,52 @@ export const myApplications = new Map<string, ApplicationRow>(demoVolunteer ? [
     ["10-1", { status: "withdrawn", waitlistPosition: null }],
     ["2-1", { status: "confirmed", waitlistPosition: null }],
 ] : []);
+
+const applicationKey = volunteer?.accountType === "volunteer"
+    ? "voluntrack.applications." + volunteer.id
+    : null;
+
+function restoreApplications() {
+    if (!applicationKey) return;
+    const saved = localStorage.getItem(applicationKey);
+    if (!saved) return;
+    const entries: [string, ApplicationRow][] = JSON.parse(saved);
+    for (const [id, app] of entries) {
+        if (myApplications.get(id)?.status === "confirmed" && app.status !== "confirmed") {
+            const row = shifts.find(s => s.id === id);
+            if (row) row.confirmedCount--;
+        }
+        myApplications.set(id, app);
+    }
+}
+
+restoreApplications();
+
+export function onApplicationsChanged(refresh: () => void) {
+    function sync(event: StorageEvent) {
+        if (!applicationKey || event.key !== applicationKey) return;
+        restoreApplications();
+        refresh();
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+}
+
+// Keep the conflict check and write together across tabs for this volunteer.
+export async function changeApplication(id: string, change: () => ApplicationRow) {
+    if (!applicationKey) throw new Error("Ai nevoie de un cont de voluntar.");
+    const key = applicationKey;
+    function write() {
+        restoreApplications();
+        const app = change();
+        const next = new Map(myApplications);
+        next.set(id, app);
+        localStorage.setItem(key, JSON.stringify([...next]));
+        restoreApplications();
+        return app;
+    }
+    return navigator.locks ? navigator.locks.request(key, write) : write();
+}
 
 /** Unread announcements per activity, for the current volunteer. */
 export const unreadUpdates: Record<string, number> = demoVolunteer ? {

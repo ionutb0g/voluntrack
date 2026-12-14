@@ -10,6 +10,7 @@
 	import { layer } from "#lib/navigation/activity-layer.svelte.ts";
 	import ClockInFab from "#lib/components/shifts/ClockInFab.svelte";
 	import { onMount } from "svelte";
+	import { onApplicationsChanged } from "#lib/api/mock/db.ts";
 	import { onPublication } from "#lib/api/mock/publications.ts";
 	import { onNavigate, refreshAll } from "$app/navigation";
 	import { visibleImagesReady } from "#lib/navigation/images.ts";
@@ -20,6 +21,7 @@
 	const showTabBar = $derived(TAB_ROOTS.includes(page.url.pathname));
 	const covered = $derived(!!page.state.activity);
 
+	onMount(() => onApplicationsChanged(() => void refreshAll()));
 	onMount(() => onPublication(() => void refreshAll()));
 
 	onNavigate((navigation) => {

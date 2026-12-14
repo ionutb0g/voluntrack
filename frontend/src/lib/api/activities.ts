@@ -8,6 +8,7 @@ import type { ActivityCard, ActivityDetail, MyApplication, Shift } from "#lib/ty
 import {
     activities,
     attendances,
+    changeApplication,
     myApplications,
     organisationProfiles,
     organisations,
@@ -143,28 +144,24 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
     if (activities[row.activityId].coordinatorIds.includes(account.id)) {
         throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
     }
-    if (activeApplication(myApplications.get(row.id)?.status)) {
-        throw new Error("Ai aplicat deja la această tură.");
-    }
-    const conflict = conflictingShift(row, shifts, myApplications);
-    if (conflict)
-        throw new Error(`Tura se suprapune cu „${activities[conflict.activityId].title}”.`);
-    const full = row.confirmedCount >= row.capacity;
-    const app: MyApplication = full
-        ? { status: "waitlisted", waitlistPosition: ++row.waitlistCount }
-        : { status: "pending", waitlistPosition: null };
-    myApplications.set(shiftId, app);
-    return { ...app };
+    return changeApplication(shiftId, () => {
+        if (activeApplication(myApplications.get(row.id)?.status)) {
+            throw new Error("Ai aplicat deja la această tură.");
+        }
+        const conflict = conflictingShift(row, shifts, myApplications);
+        if (conflict)
+            throw new Error(`Tura se suprapune cu „${activities[conflict.activityId].title}”.`);
+        const full = row.confirmedCount >= row.capacity;
+        const app: MyApplication = full
+            ? { status: "waitlisted", waitlistPosition: row.waitlistCount + 1 }
+            : { status: "pending", waitlistPosition: null };
+        return app;
+    });
 }
 
 /** POST /api/shifts/:id/withdraw/ */
 export async function withdrawFromShift(shiftId: string): Promise<void> {
     await delay(400);
-    const app = myApplications.get(shiftId);
-    if (!app) return;
-    if (app.status === "confirmed") {
-        const row = shifts.find((s) => s.id === shiftId);
-        if (row) row.confirmedCount--;
-    }
-    myApplications.set(shiftId, { status: "withdrawn", waitlistPosition: null });
+    if (!myApplications.has(shiftId)) return;
+    await changeApplication(shiftId, () => ({ status: "withdrawn", waitlistPosition: null }));
 }

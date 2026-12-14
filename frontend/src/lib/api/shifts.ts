@@ -1,4 +1,5 @@
 // The volunteer's own shifts and clock-ins. Mocked; endpoint noted per function.
+import { loadPublications } from "./mock/publications.ts";
 import { activeApplication } from "./conflicts.ts";
 import { CLOCK_IN_OPENS_BEFORE_MS } from "#lib/clock-in.ts";
 import type { Attendance, MyShift, MyShifts } from "#lib/types.ts";
@@ -46,7 +47,7 @@ const isNextCandidate = (m: MyShift) =>
 
 /** GET /api/me/shifts/?upcoming=1 */
 export async function getMyShifts(): Promise<MyShifts> {
-    await delay();
+    await Promise.all([delay(), loadPublications()]);
     const mine = myUpcoming();
     const nextIndex = mine.findIndex(isNextCandidate);
     if (nextIndex === -1) return { nextUp: null, upcoming: mine };

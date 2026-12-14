@@ -198,6 +198,7 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await volunteer.locator("button:has(time)").first().click();
     await volunteer.getByRole("button", { name: "Aplică", exact: true }).click();
     await expect(volunteer.getByText("Ai aplicat la tură")).toBeVisible();
+    await volunteer.reload();
     await expect(volunteer.getByText("Suprapunere cu altă tură")).toHaveCount(1);
     await volunteer.locator("button:has(time)").nth(1).click();
     await expect(volunteer.getByRole("button", { name: "Aplică", exact: true })).toBeDisabled();
