@@ -1,7 +1,7 @@
 <script lang="ts">
     import { refreshAll } from "$app/navigation";
     import { toast } from "svelte-sonner";
-    import { acceptInvitation } from "#lib/api/invitations.ts";
+    import { acceptInvitation } from "#lib/api/client.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import * as Item from "#lib/components/ui/item/index.ts";
     import AccountPanel from "#lib/components/AccountPanel.svelte";

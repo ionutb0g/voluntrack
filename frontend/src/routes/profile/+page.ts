@@ -1,6 +1,6 @@
-import { pendingInvitations } from "#lib/api/invitations.ts";
+import { receivedInvitations } from "#lib/api/client.ts";
 import type { PageLoad } from "./$types";
 export const load: PageLoad = async ({ parent }) => {
     await parent();
-    return { pending: await pendingInvitations() };
+    return { pending: await receivedInvitations() };
 };

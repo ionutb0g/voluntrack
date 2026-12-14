@@ -1,7 +1,7 @@
 <script lang="ts">
     import ConfirmAction from "#lib/components/ConfirmAction.svelte";
     import { startLabel } from "#lib/format.ts";
-    import { applyToShift, withdrawFromShift } from "#lib/api/activities.ts";
+    import { applyToShift, withdrawFromShift } from "#lib/api/client.ts";
     import { Button, buttonVariants } from "#lib/components/ui/button/index.ts";
     import * as Drawer from "#lib/components/ui/drawer/index.ts";
     import * as Item from "#lib/components/ui/item/index.ts";
