@@ -1,5 +1,5 @@
 // Seed data for the mock API. Volunteer applications persist per account.
-// All dates are relative to today, so the data never goes stale.
+// Seed dates are relative to the first visit so attendance survives reloads.
 import { currentAccount } from "../auth.ts";
 import type { ApplicationStatus, Organisation, Person } from "#lib/types.ts";
 
@@ -310,7 +310,12 @@ export const activities: Record<string, ActivityRow> = {
 
 // --- Shifts -----------------------------------------------------------------
 
-const today = new Date();
+// Keep the same seed schedule across tabs and reloads.
+const seedKey = "voluntrack.mock.schedule";
+const storedEpoch = typeof window !== "undefined" && localStorage.getItem(seedKey);
+const epoch = storedEpoch ? Number(storedEpoch) : Date.now();
+if (typeof window !== "undefined" && !storedEpoch) localStorage.setItem(seedKey, String(epoch));
+const today = new Date(epoch);
 today.setHours(0, 0, 0, 0);
 
 /** Date `dayOffset` days from today at "HH:MM". */
@@ -323,11 +328,11 @@ function at(dayOffset: number, time: string) {
 }
 
 /**
- * Demo helper: a date `minutes` from page load (seconds dropped), so the
+ * Demo helper: a date `minutes` from first visit (seconds dropped), so the
  * clock-in countdown and the active state can be tried without waiting days.
  */
 function soon(minutes: number) {
-    const d = new Date(Date.now() + minutes * 60_000);
+    const d = new Date(epoch + minutes * 60_000);
     d.setSeconds(0, 0);
     return d;
 }
@@ -519,6 +524,3 @@ export const unreadUpdates: Record<string, number> = demoVolunteer ? {
     "5": 3,
     "7": 1,
 } : {};
-
-/** The current volunteer's clock-ins, keyed by shift id. */
-export const attendances = new Map<string, { clockedInAt: Date; clockedOutAt: Date | null }>();

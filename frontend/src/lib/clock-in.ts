@@ -15,6 +15,7 @@ export type ClockInPhase =
     | { phase: "countdown"; msUntilStart: number }
     /** Clock-in is open (5 min before start until the end). */
     | { phase: "open"; msUntilStart: number }
+    | { phase: "pending" }
     /** Checked in, not out yet. */
     | { phase: "on-shift"; msOnShift: number }
     /** Checked out, or the shift ended. */
@@ -24,9 +25,10 @@ export function clockInPhase(shift: TimedShift, now: number): ClockInPhase {
     const start = new Date(shift.startsAt).getTime();
     const end = new Date(shift.endsAt).getTime();
     const att = shift.attendance;
-    if (att?.clockedOutAt) return { phase: "done" };
-    if (att) return { phase: "on-shift", msOnShift: now - new Date(att.clockedInAt).getTime() };
-    if (now >= end) return { phase: "done" };
+    if (att?.clockedOutAt || now >= end) return { phase: "done" };
+    if (att?.clockedInAt)
+        return { phase: "on-shift", msOnShift: Math.max(0, now - Date.parse(att.clockedInAt)) };
+    if (att && !att.rejected) return { phase: "pending" };
     const msUntilStart = start - now;
     if (msUntilStart <= CLOCK_IN_OPENS_BEFORE_MS) return { phase: "open", msUntilStart };
     if (msUntilStart <= COUNTDOWN_FROM_MS) return { phase: "countdown", msUntilStart };

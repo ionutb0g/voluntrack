@@ -1,3 +1,4 @@
+import { readAttendance } from "./attendance.ts";
 import { acceptedCoordinators, assignedIds } from "./mock/invitations.ts";
 import { activeApplication, conflictingShift } from "./conflicts.ts";
 import { loadPublications } from "./mock/publications.ts";
@@ -8,7 +9,6 @@ import { currentAccount } from "./auth.ts";
 import type { ActivityCard, ActivityDetail, MyApplication, Shift } from "#lib/types.ts";
 import {
     activities,
-    attendances,
     changeApplication,
     applicantsFor,
     writeApplication,
@@ -41,18 +41,8 @@ export function toShift(row: ShiftRow): Shift {
               }
             : null,
         myApplication: app ? { ...app } : null,
-        attendance: toAttendance(row.id),
+        attendance: readAttendance(row.id, currentAccount()?.id ?? ""),
     };
-}
-
-export function toAttendance(shiftId: string) {
-    const a = attendances.get(shiftId);
-    return a
-        ? {
-              clockedInAt: a.clockedInAt.toISOString(),
-              clockedOutAt: a.clockedOutAt?.toISOString() ?? null,
-          }
-        : null;
 }
 
 /**
@@ -60,12 +50,12 @@ export function toAttendance(shiftId: string) {
  * Activities that still have upcoming shifts, sorted by their next open shift
  * (one with free spots), then by their next shift at all.
  */
-export async function getActivities(): Promise<ActivityCard[]> {
+export async function getActivities(includePast = false): Promise<ActivityCard[]> {
     await Promise.all([delay(), loadPublications()]);
     const now = Date.now();
     const cards = Object.values(activities).flatMap((a) => {
         const own = shifts
-            .filter((s) => s.activityId === a.id && s.endsAt.getTime() > now)
+            .filter((s) => s.activityId === a.id && (includePast || s.endsAt.getTime() > now))
             .sort((x, y) => x.startsAt.getTime() - y.startsAt.getTime());
         if (!own.length) return [];
         const org = organisations[a.orgId];
@@ -102,16 +92,15 @@ export async function getWorkspace(orgId: string) {
             : !account.coordinatorOrganizations.some((org) => org.id === orgId)
     )
         return null;
-    const cards = await getActivities();
+    const cards = await getActivities(true);
     const assigned = cards.filter(
         (card) =>
             card.organisation.id === orgId &&
             (owner || assignedIds(activities[card.id]).includes(account.id)),
     );
     const ids = new Set(assigned.map((card) => card.id));
-    const now = Date.now();
     const schedule = shifts
-        .filter((row) => ids.has(row.activityId) && row.endsAt.getTime() > now)
+        .filter((row) => ids.has(row.activityId))
         .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
         .map((row) => ({
             ...row,
@@ -156,7 +145,8 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
     const account = currentAccount();
     if (account?.accountType !== "volunteer") throw new Error("Ai nevoie de un cont de voluntar.");
     const row = shifts.find((s) => s.id === shiftId);
-    if (!row) throw new Error("Shift not found");
+    if (!row || row.endsAt.getTime() <= Date.now())
+        throw new Error("Tura nu mai este disponibilă.");
     if (assignedIds(activities[row.activityId]).includes(account.id)) {
         throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
     }
@@ -197,14 +187,12 @@ function managedShift(orgId: string, activityId: string, shiftId: string) {
         !assignedIds(activity).includes(account.id)
     )
         return;
-    return shifts.find(
-        (s) => s.id === shiftId && s.activityId === activityId && s.endsAt.getTime() > Date.now(),
-    );
+    return shifts.find((s) => s.id === shiftId && s.activityId === activityId);
 }
 
 export function getApplicants(orgId: string, activityId: string, shiftId: string) {
     if (!managedShift(orgId, activityId, shiftId)) return null;
-    return applicantsFor(shiftId);
+    return applicantsFor(shiftId).map((p) => ({ ...p, attendance: readAttendance(shiftId, p.id) }));
 }
 
 export async function reviewApplication(
@@ -216,7 +204,8 @@ export async function reviewApplication(
 ) {
     return writeApplication(userId, shiftId, (apps) => {
         const row = managedShift(orgId, activityId, shiftId);
-        if (!row) throw new Error("Nu poți gestiona această tură.");
+        if (!row || row.endsAt.getTime() <= Date.now())
+            throw new Error("Nu poți gestiona această tură.");
         const status = apps.get(shiftId)?.status;
         if (status !== "pending" && status !== "waitlisted")
             throw new Error("Cererea nu mai este disponibilă.");
