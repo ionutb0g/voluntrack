@@ -288,6 +288,14 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await page.getByRole("button", { name: "Elimină tura 1" }).click();
     await confirmation.getByRole("button", { name: "Elimină tura" }).click();
     await expect(page.getByText("Nu ai adăugat nicio tură.")).toBeVisible();
+    const discard = page.getByRole("button", { name: "Șterge ciorna" });
+    await discard.click();
+    await confirmation.getByRole("button", { name: "Anulează" }).click();
+    await discard.click();
+    await confirmation.getByRole("button", { name: "Șterge" }).click();
+    await expect(page).toHaveURL("/org?drafts=1");
+    await page.reload();
+    await expect(page.getByText("Nu ai ciorne")).toBeVisible();
 });
 
 test("conflicts block other activities but allow adjacent shifts", async ({ page }) => {

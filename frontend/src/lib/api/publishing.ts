@@ -191,3 +191,9 @@ export async function publishDraft(id: string, revision: number) {
     });
     return id;
 }
+
+export async function deleteDraft(draft: Draft) {
+    if (draft.orgId !== organisationId())
+        throw new PublicationError("Nu ai acces la această activitate.");
+    await writeDraft(draft, "delete");
+}

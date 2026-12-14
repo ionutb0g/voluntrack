@@ -8,6 +8,7 @@
         PublicationError,
         updateDraft,
         publishDraft,
+        deleteDraft,
         publicationMessage,
         type Draft,
     } from "#lib/api/publishing.ts";
@@ -64,6 +65,18 @@
         } catch (e) {
             error = publicationMessage(e);
         } finally {
+            busy = false;
+        }
+    }
+    async function discard() {
+        if (!draft || busy) return;
+        busy = true;
+        try {
+            await deleteDraft(draft);
+            await goto("/org?drafts=1", { replace: true, refreshAll: true });
+            toast.success("Ciorna a fost ștearsă.");
+        } catch (e) {
+            error = publicationMessage(e);
             busy = false;
         }
     }
@@ -207,6 +220,23 @@
                 {:else}<p class="text-muted-foreground">Nu ai adăugat nicio tură.</p>{/each}
             </Card.Content>
         </Card.Root>
+        {#if draft}
+            <ConfirmAction
+                title="Ștergi ciorna?"
+                description={`„${draft.title}” și toate turele sale vor fi șterse definitiv.`}
+                label="Șterge"
+                onconfirm={discard}
+            >
+                {#snippet children(ask)}
+                    <Button
+                        class="justify-self-start text-destructive"
+                        variant="ghost"
+                        disabled={busy}
+                        onclick={ask}><Trash2Icon /> Șterge ciorna</Button
+                    >
+                {/snippet}
+            </ConfirmAction>
+        {/if}
     </div>
 {/if}
 {#if draft && section}
