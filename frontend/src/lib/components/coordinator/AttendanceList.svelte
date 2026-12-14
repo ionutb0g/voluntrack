@@ -4,7 +4,7 @@
     import type { Attendance } from "#lib/types.ts";
     import { ThumbsUpIcon, ThumbsDownIcon } from "@lucide/svelte";
     import { earnedGems, feedbackGems } from "#lib/attendance.ts";
-    import { recordAttendance, type AttendanceCommand } from "#lib/api/attendance.ts";
+    import { recordAttendance, type AttendanceCommand } from "#lib/api/client.ts";
     import { clock } from "#lib/clock.svelte.ts";
     import { clockLabel, startLabel } from "#lib/format.ts";
     import ConfirmAction from "../ConfirmAction.svelte";

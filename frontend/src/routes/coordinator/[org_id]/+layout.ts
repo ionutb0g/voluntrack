@@ -1,5 +1,5 @@
 import { redirect } from "@sveltejs/kit";
-import { getWorkspace } from "#lib/api/activities.ts";
+import { getWorkspace } from "#lib/api/client.ts";
 import type { LayoutLoad } from "./$types";
 
 export const prerender = false;
