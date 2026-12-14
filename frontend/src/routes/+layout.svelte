@@ -20,7 +20,7 @@
 	const TAB_ROOTS = ["/", "/shifts", "/rewards", "/profile"];
 	function sameTabGroup(from: string, to: string) {
 		if (TAB_ROOTS.includes(from) && TAB_ROOTS.includes(to)) return true;
-		const coordinator = /^\/coordinator\/([^/]+)(?:\/(?:shifts|profile))?$/;
+		const coordinator = /^\/coordinator\/([^/]+)(?:\/profile)?$/;
 		const org = coordinator.exec(from)?.[1];
 		return !!org && coordinator.exec(to)?.[1] === org;
 	}

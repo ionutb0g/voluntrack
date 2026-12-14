@@ -19,7 +19,9 @@
 >
     <ul class="grid h-full grid-flow-col auto-cols-fr pt-1">
         {#each tabs as tab (tab.href)}
-            {@const active = page.url.pathname === tab.href}
+            {@const active =
+                page.url.pathname === tab.href ||
+                page.url.pathname.startsWith(tab.href + "/activities/")}
             <li>
                 <a
                     href={tab.href}

@@ -1,0 +1,103 @@
+<script lang="ts">
+    import { refreshAll } from "$app/navigation";
+    import { ArrowLeftIcon, CheckIcon } from "@lucide/svelte";
+    import { toast } from "svelte-sonner";
+    import { reviewApplication } from "#lib/api/activities.ts";
+    import { startLabel, initials } from "#lib/format.ts";
+    import { Button } from "#lib/components/ui/button/index.ts";
+    import * as Avatar from "#lib/components/ui/avatar/index.ts";
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
+    import type { PageProps } from "./$types";
+    let { data }: PageProps = $props();
+    const shift = $derived(data.shift);
+    const full = $derived(shift.confirmedCount >= shift.capacity);
+    const groups = [
+        ["pending", "Cereri în așteptare"],
+        ["waitlisted", "Lista de așteptare"],
+        ["confirmed", "Voluntari confirmați"],
+        ["declined", "Cereri respinse"],
+    ] as const;
+    let busy = $state(false);
+    async function review(id: string, decision: "confirmed" | "declined") {
+        if (busy) return;
+        busy = true;
+        try {
+            await reviewApplication(data.workspace.id, data.activity.id, shift.id, id, decision);
+            toast.success(
+                decision === "confirmed"
+                    ? "Voluntarul a fost confirmat."
+                    : "Cererea a fost respinsă.",
+            );
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Nu am putut procesa cererea.");
+        } finally {
+            busy = false;
+            await refreshAll();
+        }
+    }
+</script>
+
+<svelte:head><title>Tură · {shift.title}</title></svelte:head>
+<main class="mx-auto max-w-lg px-4 pt-[env(safe-area-inset-top)] pb-[calc(var(--tabbar-h)+1rem)]">
+    <Button class="h-12 px-0 text-sm" variant="link" href={data.back}><ArrowLeftIcon /> Ture</Button
+    >
+    <p class="text-sm text-muted-foreground">{shift.title}</p>
+    <h1 class="my-2 text-xl font-black">
+        {startLabel(shift.startsAt)} – {startLabel(shift.endsAt)}
+    </h1>
+    <p class="text-sm">{shift.locationName}</p>
+    <p class="my-4 rounded-xl bg-muted p-3 text-sm font-semibold">
+        {shift.confirmedCount} din {shift.capacity} locuri ocupate{full ? " · Tură completă" : ""}
+    </p>
+    {#each groups as [status, label]}
+        {@const members = data.applicants
+            .filter((a) => a.status === status)
+            .sort((a, b) => (a.waitlistPosition ?? 0) - (b.waitlistPosition ?? 0))}
+        {#if members.length}
+            <section class="mt-6">
+                <h2 class="font-bold">{label} ({members.length})</h2>
+                <ul class="divide-y">
+                    {#each members as person (person.id)}
+                        <li class="flex flex-wrap items-center gap-3 py-3">
+                            <div class="flex min-w-0 flex-1 basis-36 items-center gap-2">
+                                <Avatar.Root
+                                    ><Avatar.Fallback>{initials(person.name)}</Avatar.Fallback
+                                    ></Avatar.Root
+                                >
+                                <span class="text-sm font-medium wrap-anywhere">{person.name}</span>
+                            </div>
+                            {#if status === "pending" || status === "waitlisted"}
+                                <div class="ml-auto flex gap-1">
+                                    <ConfirmAction
+                                        title="Respingi cererea?"
+                                        description={`${person.name} nu va participa la această tură.`}
+                                        label="Respinge cererea"
+                                        onconfirm={() => review(person.id, "declined")}
+                                    >
+                                        {#snippet children(ask)}
+                                            <Button
+                                                variant="ghost"
+                                                class="h-11 text-sm text-destructive"
+                                                disabled={busy}
+                                                onclick={ask}>Respinge</Button
+                                            >
+                                        {/snippet}
+                                    </ConfirmAction>
+                                    <Button
+                                        class="h-11 text-sm"
+                                        disabled={busy || full}
+                                        onclick={() => review(person.id, "confirmed")}
+                                        ><CheckIcon /> Confirmă</Button
+                                    >
+                                </div>
+                            {/if}
+                        </li>
+                    {/each}
+                </ul>
+            </section>
+        {/if}
+    {/each}
+    {#if !data.applicants.length}<p class="py-10 text-center text-sm text-muted-foreground">
+            Nu există încă înscrieri.
+        </p>{/if}
+</main>

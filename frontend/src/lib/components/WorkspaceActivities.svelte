@@ -15,7 +15,7 @@
                 {#snippet child({ props })}
                     <a
                         {...props}
-                        href={`/coordinator/${orgId}/shifts?activity=${encodeURIComponent(activity.id)}`}
+                        href={`/coordinator/${orgId}/activities/${encodeURIComponent(activity.id)}`}
                     >
                         {#if activity.imageUrl}<img
                                 class="size-16 shrink-0 rounded-md object-cover"
