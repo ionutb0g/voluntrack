@@ -1,5 +1,5 @@
 import type { Draft } from "../publishing.ts";
-import { activities, shifts, type ActivityRow, type ShiftRow } from "./db.ts";
+import { activities, restoreApplications, shifts, type ActivityRow, type ShiftRow } from "./db.ts";
 
 // The activity, its photo and all shifts are committed as one IndexedDB record.
 // Dates and files survive structured cloning. Blob URLs belong to this page only.
@@ -33,6 +33,7 @@ function include({ activity, cover, photos, shifts: rows }: Publication) {
     const file = cover ?? photos?.[0];
     activities[activity.id] = { ...activity, imageUrl: file ? URL.createObjectURL(file) : "" };
     shifts.push(...rows);
+    restoreApplications();
 }
 
 async function restore(id?: string) {

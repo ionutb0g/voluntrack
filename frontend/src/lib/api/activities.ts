@@ -10,6 +10,8 @@ import {
     activities,
     attendances,
     changeApplication,
+    applicantsFor,
+    writeApplication,
     myApplications,
     organisationProfiles,
     organisations,
@@ -115,6 +117,7 @@ export async function getWorkspace(orgId: string) {
             ...row,
             startsAt: row.startsAt.toISOString(),
             endsAt: row.endsAt.toISOString(),
+            pendingCount: applicantsFor(row.id).filter((a) => a.status === "pending").length,
             title: activities[row.activityId].title,
             locationName: activities[row.activityId].locationName,
         }));
@@ -176,5 +179,55 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
 export async function withdrawFromShift(shiftId: string): Promise<void> {
     await delay(400);
     if (!myApplications.has(shiftId)) return;
-    await changeApplication(shiftId, () => ({ status: "withdrawn", waitlistPosition: null }));
+    await changeApplication(shiftId, () => {
+        const status = myApplications.get(shiftId)?.status;
+        if (status !== "pending" && status !== "waitlisted")
+            throw new Error("Cererea a fost deja procesată.");
+        return { status: "withdrawn", waitlistPosition: null };
+    });
+}
+
+function managedShift(orgId: string, activityId: string, shiftId: string) {
+    const account = currentAccount();
+    const activity = activities[activityId];
+    if (
+        account?.accountType !== "volunteer" ||
+        !account.coordinatorOrganizations.some((org) => org.id === orgId) ||
+        activity?.orgId !== orgId ||
+        !assignedIds(activity).includes(account.id)
+    )
+        return;
+    return shifts.find(
+        (s) => s.id === shiftId && s.activityId === activityId && s.endsAt.getTime() > Date.now(),
+    );
+}
+
+export function getApplicants(orgId: string, activityId: string, shiftId: string) {
+    if (!managedShift(orgId, activityId, shiftId)) return null;
+    return applicantsFor(shiftId);
+}
+
+export async function reviewApplication(
+    orgId: string,
+    activityId: string,
+    shiftId: string,
+    userId: string,
+    decision: "confirmed" | "declined",
+) {
+    return writeApplication(userId, shiftId, (apps) => {
+        const row = managedShift(orgId, activityId, shiftId);
+        if (!row) throw new Error("Nu poți gestiona această tură.");
+        const status = apps.get(shiftId)?.status;
+        if (status !== "pending" && status !== "waitlisted")
+            throw new Error("Cererea nu mai este disponibilă.");
+        if (decision === "confirmed") {
+            if (row.confirmedCount >= row.capacity)
+                throw new Error("Nu mai sunt locuri disponibile.");
+            if (assignedIds(activities[activityId]).includes(userId))
+                throw new Error("Voluntarul coordonează această activitate.");
+            if (conflictingShift(row, shifts, apps))
+                throw new Error("Voluntarul are o tură suprapusă.");
+        }
+        return { status: decision, waitlistPosition: null };
+    });
 }
