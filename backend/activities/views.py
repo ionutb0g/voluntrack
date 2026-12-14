@@ -5,15 +5,17 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_http_methods
+from datetime import timedelta
 import csv
+import math
 from decimal import Decimal, InvalidOperation
 from django.db.models import Sum
 from django.http import HttpResponse
 
-from activities.models import UserNotification
+from activities.models import UserNotification,ActivityAnnouncement
 from gamification.models import PointWallet, VolunteerBadge
 from gamification.services import apply_points, calculate_points_for_minutes
-from organizations.models import Organization, OrganizationMember
+from organizations.models import Organization, OrganizationMember,VolunteerRestriction
 from organizations.permissions import (
     has_active_restriction,
     is_org_coordinator_or_organizer,
@@ -1244,3 +1246,230 @@ def export_activity_report_csv_view(request, activity_id: int):
         )
 
     return response
+@require_auth
+@require_http_methods(["GET"])
+def my_shifts_view(request):
+    upcoming_only = request.GET.get("upcoming") in ("1", "true", "yes")
+    now = timezone.now()
+    apps = (
+        Application.objects.select_related("preferred_shift__activity")
+        .filter(volunteer=request.user, preferred_shift__isnull=False)
+        .exclude(status=Application.Status.WITHDRAWN)
+    )
+    shifts = [a.preferred_shift for a in apps if not upcoming_only or a.preferred_shift.ends_at >= now]
+    shifts.sort(key=lambda s: (s.starts_at, s.id))
+    return JsonResponse({"results": [_serialize_shift(s, request.user) for s in shifts]})
+
+
+@require_auth
+@require_http_methods(["GET"])
+def my_next_shift_view(request):
+    now = timezone.now()
+    app = (
+        Application.objects.select_related("preferred_shift__activity")
+        .filter(
+            volunteer=request.user,
+            status=Application.Status.APPROVED,
+            preferred_shift__isnull=False,
+            preferred_shift__ends_at__gte=now,
+        )
+        .order_by("preferred_shift__starts_at", "preferred_shift__id")
+        .first()
+    )
+    return JsonResponse({"shift": _serialize_shift(app.preferred_shift, request.user) if app else None})
+
+
+@require_auth
+@require_http_methods(["POST"])
+def shift_apply_view(request, shift_id: int):
+    with transaction.atomic():
+        shift = get_object_or_404(
+            ActivityShift.objects.select_for_update().select_related("activity__organization"),
+            pk=shift_id,
+        )
+        activity = shift.activity
+
+        if ActivityCoordinator.objects.filter(activity=activity, user=request.user).exists():
+            return JsonResponse({"error": "Coordinators cannot apply to their own activity"}, status=403)
+
+        if VolunteerRestriction.objects.filter(
+            organization=activity.organization, volunteer=request.user, revoked_at__isnull=True
+        ).exists():
+            return JsonResponse({"error": "Restricted in this organization"}, status=403)
+
+        existing = Application.objects.filter(
+            activity=activity, volunteer=request.user, preferred_shift=shift
+        ).exclude(status=Application.Status.WITHDRAWN).first()
+        if existing:
+            return JsonResponse({"error": "Already applied to this shift"}, status=400)
+
+        active_apps = Application.objects.select_related("preferred_shift", "activity").filter(
+            volunteer=request.user,
+            status__in=[Application.Status.PENDING, Application.Status.WAITLISTED, Application.Status.APPROVED],
+            preferred_shift__isnull=False,
+        )
+        for other in active_apps:
+            s = other.preferred_shift
+            if s.starts_at < shift.ends_at and shift.starts_at < s.ends_at:
+                return JsonResponse({"error": f"Shift overlaps with '{other.activity.title}'"}, status=400)
+
+        confirmed = Application.objects.filter(
+            activity=activity, preferred_shift=shift, status=Application.Status.APPROVED
+        ).count()
+        status = Application.Status.WAITLISTED if confirmed >= shift.capacity else Application.Status.PENDING
+
+        app = Application.objects.create(
+            activity=activity,
+            organization=activity.organization,
+            volunteer=request.user,
+            preferred_shift=shift,
+            status=status,
+        )
+        waitlist_position = (
+            Application.objects.filter(
+                activity=activity, preferred_shift=shift, status=Application.Status.WAITLISTED, id__lte=app.id
+            ).count()
+            if status == Application.Status.WAITLISTED
+            else None
+        )
+
+    return JsonResponse(
+        {
+            "id": app.id,
+            "shift_id": shift.id,
+            "status": app.status,
+            "waitlist_position": waitlist_position,
+        },
+        status=201,
+    )
+
+
+@require_auth
+@require_http_methods(["POST"])
+def shift_withdraw_view(request, shift_id: int):
+    with transaction.atomic():
+        shift = get_object_or_404(ActivityShift.objects.select_related("activity"), pk=shift_id)
+        app = get_object_or_404(
+            Application.objects.select_for_update(),
+            activity=shift.activity,
+            preferred_shift=shift,
+            volunteer=request.user,
+        )
+        was_approved = app.status == Application.Status.APPROVED
+        app.status = Application.Status.WITHDRAWN
+        app.save(update_fields=["status"])
+
+        if was_approved:
+            nxt = (
+                Application.objects.select_for_update()
+                .filter(activity=shift.activity, preferred_shift=shift, status=Application.Status.WAITLISTED)
+                .order_by("created_at", "id")
+                .first()
+            )
+            if nxt:
+                nxt.status = Application.Status.APPROVED
+                nxt.save(update_fields=["status"])
+
+    return JsonResponse({"shift_id": shift.id, "status": Application.Status.WITHDRAWN})
+
+
+@require_auth
+@require_http_methods(["POST"])
+def shift_clock_in_view(request, shift_id: int):
+    data = _parse_json_body(request)
+    if data is None:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    shift = get_object_or_404(ActivityShift.objects.select_related("activity__organization"), pk=shift_id)
+    activity = shift.activity
+    now = timezone.now()
+
+    early_mins = getattr(activity, "clock_in_early_minutes", 30)
+    if now < shift.starts_at - timedelta(minutes=early_mins) or now > shift.ends_at:
+        return JsonResponse({"error": "Outside clock-in time window"}, status=400)
+
+    if activity.latitude is not None and activity.longitude is not None:
+        lat, lng = data.get("lat"), data.get("lng")
+        if lat is None or lng is None:
+            return JsonResponse({"error": "lat and lng are required"}, status=400)
+        radius = getattr(activity, "geofence_radius_meters", 500)
+        if _distance_meters(float(lat), float(lng), float(activity.latitude), float(activity.longitude)) > radius:
+            return JsonResponse({"error": "Outside activity geofence"}, status=403)
+
+    entry, created = TimeEntry.objects.get_or_create(
+        activity=activity,
+        shift=shift,
+        volunteer=request.user,
+        defaults={
+            "organization": activity.organization,
+            "checked_in_at": now,
+            "status": TimeEntry.Status.IN_PROGRESS,
+        },
+    )
+    if not created and entry.checked_in_at is None:
+        entry.checked_in_at = now
+        entry.status = TimeEntry.Status.IN_PROGRESS
+        entry.save(update_fields=["checked_in_at", "status"])
+
+    return JsonResponse(
+        {
+            "id": entry.id,
+            "shift_id": shift.id,
+            "status": entry.status,
+            "clocked_in_at": entry.checked_in_at.isoformat() if entry.checked_in_at else None,
+        },
+        status=201 if created else 200,
+    )
+
+
+@require_auth
+@require_http_methods(["POST"])
+def shift_clock_out_view(request, shift_id: int):
+    shift = get_object_or_404(ActivityShift.objects.select_related("activity"), pk=shift_id)
+    entry = get_object_or_404(TimeEntry, activity=shift.activity, shift=shift, volunteer=request.user)
+    now = timezone.now()
+    entry.checked_out_at = now
+    if entry.checked_in_at and now > entry.checked_in_at:
+        entry.raw_minutes = int((now - entry.checked_in_at).total_seconds() // 60)
+    entry.status = TimeEntry.Status.RECORDED
+    entry.save(update_fields=["checked_out_at", "raw_minutes", "status"])
+
+    return JsonResponse(
+        {
+            "id": entry.id,
+            "shift_id": shift.id,
+            "status": entry.status,
+            "clocked_in_at": entry.checked_in_at.isoformat() if entry.checked_in_at else None,
+            "clocked_out_at": entry.checked_out_at.isoformat() if entry.checked_out_at else None,
+            "raw_minutes": entry.raw_minutes,
+        }
+    )
+
+def _distance_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    earth_radius = 6371000.0
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+    a = (
+        math.sin(d_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2.0) ** 2
+    )
+    return 2.0 * earth_radius * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+
+
+def _promote_next_waitlisted(activity: Activity, shift=None):
+    qs = Application.objects.filter(activity=activity, status=Application.Status.WAITLISTED)
+    if shift is not None:
+        qs = qs.filter(preferred_shift=shift)
+    next_app = qs.order_by("created_at", "id").first()
+    if next_app:
+        next_app.status = Application.Status.APPROVED
+        next_app.save(update_fields=["status"])
+        UserNotification.objects.create(
+            user=next_app.volunteer,
+            organization=activity.organization,
+            activity=activity,
+            kind=UserNotification.Kind.APPLICATION_STATUS,
+            title=f"Spot opened: {activity.title}",
+            message="A spot opened up and your waitlisted application is now approved.",
+        )

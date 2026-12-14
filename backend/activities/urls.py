@@ -67,4 +67,10 @@ urlpatterns = [
         views.export_activity_report_csv_view,
         name="activity-export-csv",
     ),
+    path("me/shifts/", views.my_shifts_view, name="my-shifts"),
+    path("me/shifts/next/", views.my_next_shift_view, name="my-next-shift"),
+    path("shifts/<int:shift_id>/apply/", views.shift_apply_view, name="shift-apply"),
+    path("shifts/<int:shift_id>/withdraw/", views.shift_withdraw_view, name="shift-withdraw"),
+    path("shifts/<int:shift_id>/clock-in/", views.shift_clock_in_view, name="shift-clock-in"),
+    path("shifts/<int:shift_id>/clock-out/", views.shift_clock_out_view, name="shift-clock-out"),
 ]
