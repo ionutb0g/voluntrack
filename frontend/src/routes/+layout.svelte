@@ -7,7 +7,8 @@
 	import { page } from "$app/state";
 	import TabBar from "#lib/components/TabBar.svelte";
 	import ActivityLayer from "#lib/components/activity/ActivityLayer.svelte";
-	import { layer } from "#lib/navigation/activity-layer.svelte.ts";
+	import { watchAttendance } from "#lib/api/attendance.ts";
+	import { layer, refreshActivity } from "#lib/navigation/activity-layer.svelte.ts";
 	import ClockInFab from "#lib/components/shifts/ClockInFab.svelte";
 	import { onMount } from "svelte";
 	import { onApplicationsChanged } from "#lib/api/mock/db.ts";
@@ -27,6 +28,7 @@
 	const showTabBar = $derived(TAB_ROOTS.includes(page.url.pathname));
 	const covered = $derived(!!page.state.activity);
 
+	onMount(() => watchAttendance(() => void (page.state.activity ? refreshActivity() : refreshAll())));
 	onMount(() => onApplicationsChanged(() => void refreshAll()));
 	onMount(() => onPublication(() => void refreshAll()));
 

@@ -71,6 +71,10 @@
                         Te anunțăm dacă se eliberează un loc.
                     {:else if phase?.phase === "later" || phase?.phase === "countdown"}
                         Poți face clock in cu 5 minute înainte de început.
+                    {:else if phase?.phase === "pending"}
+                        Pontajul așteaptă validarea coordonatorului.
+                    {:else if phase?.phase === "open" && item.shift.attendance?.rejected}
+                        Pontaj respins. Poți încerca din nou.
                     {:else if phase?.phase === "open"}
                         {phase.msUntilStart > 0
                             ? `Tura începe în ${clockLabel(phase.msUntilStart)}.`
@@ -109,7 +113,7 @@
                             </Button>
                         {/snippet}
                     </ConfirmAction>
-                {:else if phase && phase.phase !== "done"}
+                {:else if phase && phase.phase !== "done" && phase.phase !== "pending"}
                     <Button
                         class={bigButton}
                         disabled={busy || phase.phase !== "open"}

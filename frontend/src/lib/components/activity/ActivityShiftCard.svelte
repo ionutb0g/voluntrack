@@ -79,7 +79,7 @@
                     <span class="text-sm text-muted-foreground tabular-nums">
                         {Math.floor(progress ?? 0)}% din tură · se termină la {endTime}
                     </span>
-                {:else if phase.phase === "later"}
+                {:else if phase.phase === "later" || phase.phase === "pending"}
                     <span class="text-xl font-bold">{startLabel(shift.startsAt)}</span>
                     <span class="text-sm text-muted-foreground tabular-nums">
                         {intervalLabel(shift.startsAt, shift.endsAt)} ·
@@ -104,7 +104,7 @@
                 <span class="flex items-center gap-1.5 font-medium">
                     <GemIcon class="size-4" />+{gemsSoFar} până acum
                 </span>
-                <span class="text-muted-foreground">Clock-in în validare</span>
+                <span class="text-muted-foreground">Pontaj validat</span>
             </div>
             <ConfirmAction
                 required={now < Date.parse(shift.endsAt)}
@@ -125,7 +125,14 @@
                     </Button>
                 {/snippet}
             </ConfirmAction>
+        {:else if phase.phase === "pending"}
+            <p class="rounded-lg bg-muted p-3 text-center text-sm">
+                Pontajul așteaptă validarea coordonatorului.
+            </p>
         {:else}
+            {#if shift.attendance?.rejected}<p class="text-sm text-destructive">
+                    Pontaj respins. Poți încerca din nou.
+                </p>{/if}
             <Button
                 class="h-12 w-full text-base"
                 disabled={busy || phase.phase !== "open"}
