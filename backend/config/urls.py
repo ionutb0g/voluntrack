@@ -27,4 +27,8 @@ def test_route(request):
 urlpatterns = [path(settings.URL_PREFIX, include([
     path('admin/', admin.site.urls),
     path('test/', test_route, name='test'),
+    path("auth/", include("accounts.urls")),
+    path("organizations/",include("organizations.urls")),
+    path("activities/",include("activities.urls")),
+    path("gamification/",include("gamification.urls"))
 ]))]
