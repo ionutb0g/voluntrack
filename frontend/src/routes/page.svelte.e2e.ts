@@ -20,6 +20,10 @@ test("volunteer and organisation sessions stay separate across tabs", async ({ p
     await signIn(org, "office@example.test");
     await expect(org).toHaveURL("/org");
     await expect(org.getByRole("article")).toHaveCount(3);
+    await org.getByRole("tab", { name: "Ciorne" }).click();
+    await expect(org.getByText("Nu ai ciorne")).toBeVisible();
+    await org.getByRole("tab", { name: "Toate" }).click();
+    await expect(org.getByRole("article")).toHaveCount(3);
     await org.goto("/profile");
     await org.getByRole("button", { name: "Meniu" }).click();
     await expect(org.getByText("office@example.test")).toBeVisible();
@@ -232,7 +236,14 @@ test("desktop dialog creates a resumable draft and cancelling discards edits", a
     await expect(page.locator('[data-slot="sheet-content"][data-side="right"]')).toBeVisible();
     await page.getByLabel("Titlu").fill("Schimbat");
     await page.getByRole("button", { name: "Anulează" }).click();
-    await page.getByRole("link", { name: "Ciorne" }).click();
+    await expect(page.getByRole("link", { name: "Ciorne" })).toHaveCount(0);
+    await page.getByRole("link", { name: "Activități", exact: true }).first().click();
+    await expect(page.getByRole("article")).toHaveCount(4);
+    await page.getByRole("tab", { name: "Publicate" }).click();
+    await expect(page.getByRole("article")).toHaveCount(3);
+    await page.getByRole("tab", { name: "Ciorne" }).click();
+    await expect(page).toHaveURL("/org?drafts=1");
+    await page.reload();
     await expect(page.getByRole("article")).toHaveCount(1);
     await page.getByRole("link", { name: /O zi în parc/ }).click();
     await expect(page.getByRole("heading", { name: "O zi în parc" })).toBeVisible();

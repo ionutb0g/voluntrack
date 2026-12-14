@@ -1,4 +1,6 @@
 <script lang="ts">
+    import { page } from "$app/state";
+    import * as Tabs from "#lib/components/ui/tabs/index.ts";
     import { goto } from "$app/navigation";
     import { CalendarDaysIcon, ChevronRightIcon, FilePenLineIcon, PlusIcon } from "@lucide/svelte";
     import { createDraft, publicationMessage } from "#lib/api/publishing.ts";
@@ -17,7 +19,28 @@
     let title = $state("");
     let error = $state("");
     let busy = $state(false);
-    const heading = $derived(data.drafts ? "Ciorne" : "Activități");
+    const filters = [
+        { value: "all", label: "Toate", empty: "Nu ai activități" },
+        { value: "drafts", label: "Ciorne", empty: "Nu ai ciorne" },
+        { value: "published", label: "Publicate", empty: "Nu ai activități publicate" },
+    ] as const;
+    const active = $derived(
+        page.url.searchParams.has("drafts")
+            ? "drafts"
+            : page.url.searchParams.get("status") === "published"
+              ? "published"
+              : "all",
+    );
+
+    function selectFilter(value: string) {
+        const url = new URL(page.url.href);
+        url.searchParams.delete("drafts");
+        url.searchParams.delete("status");
+        if (value === "drafts") url.searchParams.set("drafts", "1");
+        if (value === "published") url.searchParams.set("status", "published");
+        return goto(url, { shallow: true, replace: true });
+    }
+
     async function create(event: SubmitEvent) {
         event.preventDefault();
         if (busy) return;
@@ -34,8 +57,8 @@
     }
 </script>
 
-<svelte:head><title>{heading} · Voluntrack</title></svelte:head>
-<OrgHeader title={heading}>
+<svelte:head><title>Activități · Voluntrack</title></svelte:head>
+<OrgHeader title="Activități">
     <Button
         class="h-10 text-sm"
         aria-label="Adaugă activitate"
@@ -49,9 +72,30 @@
     </Button>
 </OrgHeader>
 <div class="mx-auto w-full max-w-5xl px-4 py-6 md:p-8">
-    {#if data.activities.length}
+    <Tabs.Root value={active} onValueChange={selectFilter} class="gap-4">
+        <Tabs.List class="grid w-full grid-cols-3 group-data-horizontal/tabs:h-11 sm:w-fit">
+            {#each filters as filter}
+                <Tabs.Trigger value={filter.value} class="text-sm sm:px-5"
+                    >{filter.label}</Tabs.Trigger
+                >
+            {/each}
+        </Tabs.List>
+        {#each filters as filter}
+            <Tabs.Content value={filter.value}>
+                {@render activityList(filter)}
+            </Tabs.Content>
+        {/each}
+    </Tabs.Root>
+</div>
+
+{#snippet activityList(filter: (typeof filters)[number])}
+    {@const activities =
+        filter.value === "all"
+            ? data.activities
+            : data.activities.filter((a) => a.draft === (filter.value === "drafts"))}
+    {#if activities.length}
         <Item.Group class="gap-0 divide-y overflow-hidden rounded-xl border">
-            {#each data.activities as a (a.id)}
+            {#each activities as a (a.id)}
                 <article>
                     <Item.Root class="rounded-none py-4 hover:bg-muted/60 md:px-5">
                         {#snippet child({ props })}
@@ -94,12 +138,12 @@
         <Empty.Root class="mt-12">
             <Empty.Header>
                 <Empty.Media variant="icon"><FilePenLineIcon /></Empty.Media>
-                <Empty.Title>{data.drafts ? "Nu ai ciorne" : "Nu ai activități"}</Empty.Title>
+                <Empty.Title>{filter.empty}</Empty.Title>
                 <Empty.Description>Adaugă o activitate pentru a începe.</Empty.Description>
             </Empty.Header>
         </Empty.Root>
     {/if}
-</div>
+{/snippet}
 <EditorOverlay
     bind:open
     title="Activitate nouă"

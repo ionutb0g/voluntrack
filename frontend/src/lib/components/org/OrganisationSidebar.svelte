@@ -1,13 +1,7 @@
 <script lang="ts">
     import * as Sidebar from "../ui/sidebar/index.ts";
     import * as Avatar from "../ui/avatar/index.ts";
-    import {
-        CalendarDaysIcon,
-        FilePenLineIcon,
-        HeartHandshakeIcon,
-        LogOutIcon,
-        UsersIcon,
-    } from "@lucide/svelte";
+    import { CalendarDaysIcon, HeartHandshakeIcon, LogOutIcon, UsersIcon } from "@lucide/svelte";
     import { logout, type Account } from "#lib/api/auth.ts";
     import { initials } from "#lib/format.ts";
     import { page } from "$app/state";
@@ -15,15 +9,10 @@
     const sidebar = Sidebar.useSidebar();
     const links = [
         { label: "Activități", href: "/org", icon: CalendarDaysIcon },
-        { label: "Ciorne", href: "/org?drafts=1", icon: FilePenLineIcon },
         { label: "Coordonatori", href: "/org/coordinators", icon: UsersIcon },
     ];
     const active = $derived(
-        page.url.pathname === "/org/coordinators"
-            ? "/org/coordinators"
-            : page.url.searchParams.has("drafts")
-              ? "/org?drafts=1"
-              : "/org",
+        page.url.pathname === "/org/coordinators" ? "/org/coordinators" : "/org",
     );
 </script>
 

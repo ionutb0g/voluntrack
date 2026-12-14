@@ -1,7 +1,6 @@
 import { listActivities } from "#lib/api/publishing.ts";
 import type { PageLoad } from "./$types";
-export const load: PageLoad = async ({ parent, url }) => {
+export const load: PageLoad = async ({ parent }) => {
     await parent();
-    const drafts = url.searchParams.has("drafts");
-    return { drafts, activities: (await listActivities()).filter((a) => !drafts || a.draft) };
+    return { activities: await listActivities() };
 };
