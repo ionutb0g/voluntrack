@@ -1,5 +1,6 @@
 // In-memory mock database. Resets on page reload.
 // All dates are relative to today, so the data never goes stale.
+import { currentAccount } from "../auth.ts";
 import type { ApplicationStatus, Organisation, Person } from "#lib/types.ts";
 
 export type ShiftRow = {
@@ -414,7 +415,8 @@ export const shifts: ShiftRow[] = [
 // --- The current volunteer ---------------------------------------------------
 
 /** The current volunteer's applications, keyed by shift id. */
-export const myApplications = new Map<string, ApplicationRow>([
+const demoVolunteer = currentAccount()?.id === "volunteer";
+export const myApplications = new Map<string, ApplicationRow>(demoVolunteer ? [
     ["7-1", { status: "confirmed", waitlistPosition: null }], // demo: starts in 6 min
     ["5-1", { status: "confirmed", waitlistPosition: null }], // tomorrow
     ["8-1", { status: "waitlisted", waitlistPosition: 1 }],
@@ -426,15 +428,15 @@ export const myApplications = new Map<string, ApplicationRow>([
     ["9-1", { status: "declined", waitlistPosition: null }],
     ["10-1", { status: "withdrawn", waitlistPosition: null }],
     ["2-1", { status: "confirmed", waitlistPosition: null }],
-]);
+] : []);
 
 /** Unread announcements per activity, for the current volunteer. */
-export const unreadUpdates: Record<string, number> = {
+export const unreadUpdates: Record<string, number> = demoVolunteer ? {
     "1": 2,
     "3": 1,
     "5": 3,
     "7": 1,
-};
+} : {};
 
 /** The current volunteer's clock-ins, keyed by shift id. */
 export const attendances = new Map<string, { clockedInAt: Date; clockedOutAt: Date | null }>();

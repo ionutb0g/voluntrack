@@ -47,6 +47,8 @@
 	});
 </script>
 
+<svelte:window onpageshow={(event) => { if (event.persisted) location.reload(); }} />
+
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<meta name="theme-color" content="#121212" />
