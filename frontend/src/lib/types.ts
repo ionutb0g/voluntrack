@@ -43,6 +43,7 @@ export type ActivityDetail = {
     title: string;
     description: string;
     imageUrl: string;
+    imageUrls?: string[];
     locationName: string;
     /** Distance from the volunteer, computed server-side; null without location. */
     distanceKm: number | null;

@@ -1,5 +1,6 @@
 <script lang="ts">
     import { Button } from "#lib/components/ui/button/index.ts";
+    import * as Carousel from "#lib/components/ui/carousel/index.ts";
     import * as Empty from "#lib/components/ui/empty/index.ts";
     import * as Tabs from "#lib/components/ui/tabs/index.ts";
     import {
@@ -75,7 +76,19 @@
 
 <!-- The activity details: the whole page for non-members, the Activitate tab for members. -->
 {#snippet details()}
-    {#if activity.imageUrl}
+    {#if activity.imageUrls && activity.imageUrls.length > 1}
+        <Carousel.Root aria-label="Fotografiile activității">
+            <Carousel.Content>
+                {#each activity.imageUrls as src, i}
+                    <Carousel.Item>
+                        <img class="w-full aspect-[2] object-cover" {src} alt={activity.title + " · " + (i + 1)} />
+                    </Carousel.Item>
+                {/each}
+            </Carousel.Content>
+            <Carousel.Previous class="start-3" aria-label="Fotografia anterioară" />
+            <Carousel.Next class="end-3" aria-label="Fotografia următoare" />
+        </Carousel.Root>
+    {:else if activity.imageUrl}
         <img
             class="w-full aspect-[2] object-cover"
             src={activity.imageUrl}

@@ -108,6 +108,7 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         title: a.title,
         description: a.description,
         imageUrl: a.imageUrl,
+        imageUrls: a.imageUrls,
         locationName: a.locationName,
         distanceKm: a.distanceKm,
         organisation: { ...org },
