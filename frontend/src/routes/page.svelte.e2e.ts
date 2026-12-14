@@ -2,17 +2,22 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-async function demo(page: Page, role: string) {
+async function signIn(page: Page, email: string) {
     await page.goto("/login");
-    await page.getByRole("button", { name: role, exact: true }).click();
+    await page.getByLabel("E-mail").fill(email);
+    await page.getByLabel("Parolă", { exact: true }).fill("voluntrack");
+    await expect(page.getByText("Versiune demo", { exact: false })).toHaveCount(0);
+    await expect(
+        page.getByRole("button", { name: /Voluntar|Coordonator|Organizație/ }),
+    ).toHaveCount(0);
     await page.getByRole("button", { name: "Intră în cont" }).click();
 }
 
 test("volunteer and organisation sessions stay separate across tabs", async ({ page, context }) => {
-    await demo(page, "Voluntar");
+    await signIn(page, "alex@example.test");
     await expect(page.getByRole("heading", { name: "Oportunități" })).toBeVisible();
     const org = await context.newPage();
-    await demo(org, "Organizație");
+    await signIn(org, "office@example.test");
     await expect(org).toHaveURL("/org");
     await expect(org.getByRole("article")).toHaveCount(3);
     await org.goto("/profile");
@@ -65,7 +70,7 @@ test("registration, logout, duplicate email and sign-in", async ({ page }) => {
 test("coordinators only manage assigned activities and can still volunteer elsewhere", async ({
     page,
 }) => {
-    await demo(page, "Coordonator");
+    await signIn(page, "ioana@example.test");
     await page.getByRole("link", { name: "Profil" }).click();
     await page.getByRole("link", { name: "Green Streets" }).click();
     await expect(page).toHaveURL("/coordinator/green-streets");

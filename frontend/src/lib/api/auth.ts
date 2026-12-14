@@ -9,7 +9,7 @@ export type Account = {
 );
 
 const green = { id: "green-streets", name: "Green Streets" };
-export const demoAccounts: Account[] = [
+const demoAccounts: Account[] = [
     {
         id: "volunteer",
         name: "Alex Popa",
