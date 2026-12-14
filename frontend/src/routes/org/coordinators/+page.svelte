@@ -1,8 +1,10 @@
 <script lang="ts">
-    import { UserPlusIcon } from "@lucide/svelte";
+    import ConfirmAction from "#lib/components/ConfirmAction.svelte";
+    import { removeCoordinator, PublicationError } from "#lib/api/publishing.ts";
+    import { UserMinusIcon, UserPlusIcon } from "@lucide/svelte";
     import { refreshAll } from "$app/navigation";
     import { toast } from "svelte-sonner";
-    import { inviteCoordinator, InvitationError } from "#lib/api/invitations.ts";
+    import { inviteCoordinator, revokeInvitation, InvitationError } from "#lib/api/invitations.ts";
     import { Button } from "#lib/components/ui/button/index.ts";
     import { Input } from "#lib/components/ui/input/index.ts";
     import EditorOverlay from "#lib/components/org/EditorOverlay.svelte";
@@ -17,6 +19,27 @@
     let email = $state("");
     let busy = $state(false);
     let error = $state("");
+
+    async function remove(id: string, pending: boolean) {
+        if (busy) return;
+        busy = true;
+        try {
+            if (pending) await revokeInvitation(id);
+            else await removeCoordinator(id);
+            toast.success(
+                pending ? "Invitația a fost revocată." : "Coordonatorul a fost eliminat.",
+            );
+        } catch (e) {
+            toast.error(
+                e instanceof InvitationError || e instanceof PublicationError
+                    ? e.message
+                    : "Nu am putut salva modificările.",
+            );
+        } finally {
+            busy = false;
+            await refreshAll();
+        }
+    }
 
     async function invite(event: SubmitEvent) {
         event.preventDefault();
@@ -51,7 +74,26 @@
     {#each data.people as person}
         <Item.Root class="py-4">
             <Avatar.Root><Avatar.Fallback>{initials(person.name)}</Avatar.Fallback></Avatar.Root>
-            <Item.Title class="text-base">{person.name}</Item.Title>
+            <Item.Content class="min-w-0"
+                ><Item.Title class="text-base wrap-anywhere">{person.name}</Item.Title
+                ></Item.Content
+            >
+            <ConfirmAction
+                title="Elimini coordonatorul?"
+                description={`${person.name} va pierde accesul la spațiul de coordonare. Contul de voluntar rămâne activ.`}
+                label="Elimină"
+                onconfirm={() => remove(person.id, false)}
+            >
+                {#snippet children(ask)}
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={"Elimină " + person.name}
+                        disabled={busy}
+                        onclick={ask}><UserMinusIcon /></Button
+                    >
+                {/snippet}
+            </ConfirmAction>
         </Item.Root>
     {:else}
         <Item.Description>Nu ai coordonatori.</Item.Description>
@@ -71,6 +113,16 @@
                         <Item.Title class="text-base">{volunteer.name}</Item.Title>
                         <Item.Description class="wrap-anywhere">{volunteer.email}</Item.Description>
                     </Item.Content>
+                    <ConfirmAction
+                        title="Revoci invitația?"
+                        description={`${volunteer.email} nu va mai putea accepta invitația.`}
+                        label="Revocă invitația"
+                        onconfirm={() => remove(volunteer.id, true)}
+                    >
+                        {#snippet children(ask)}
+                            <Button variant="outline" disabled={busy} onclick={ask}>Revocă</Button>
+                        {/snippet}
+                    </ConfirmAction>
                 </Item.Root>
             {/each}
         </Item.Group>

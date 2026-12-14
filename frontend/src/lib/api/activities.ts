@@ -1,4 +1,4 @@
-import { acceptedCoordinators } from "./mock/invitations.ts";
+import { acceptedCoordinators, assignedIds } from "./mock/invitations.ts";
 import { activeApplication, conflictingShift } from "./conflicts.ts";
 import { loadPublications } from "./mock/publications.ts";
 import { shiftGems } from "#lib/gems.ts";
@@ -106,7 +106,7 @@ export async function getWorkspace(orgId: string) {
         activities: cards.filter(
             (card) =>
                 card.organisation.id === orgId &&
-                (owner || activities[card.id].coordinatorIds.includes(account.id)),
+                (owner || assignedIds(activities[card.id]).includes(account.id)),
         ),
     };
 }
@@ -126,8 +126,8 @@ export async function getActivity(id: string): Promise<ActivityDetail | null> {
         locationName: a.locationName,
         distanceKm: a.distanceKm,
         organisation: { ...org },
-        isCoordinator: a.coordinatorIds.includes(currentAccount()?.id ?? ""),
-        coordinators: a.coordinatorIds.map((pid) => ({
+        isCoordinator: assignedIds(a).includes(currentAccount()?.id ?? ""),
+        coordinators: assignedIds(a).map((pid) => ({
             ...(people[pid] ?? accepted.find((person) => person.id === pid)!),
         })),
         shifts: shifts
@@ -144,7 +144,7 @@ export async function applyToShift(shiftId: string): Promise<MyApplication> {
     if (account?.accountType !== "volunteer") throw new Error("Ai nevoie de un cont de voluntar.");
     const row = shifts.find((s) => s.id === shiftId);
     if (!row) throw new Error("Shift not found");
-    if (activities[row.activityId].coordinatorIds.includes(account.id)) {
+    if (assignedIds(activities[row.activityId]).includes(account.id)) {
         throw new Error("Nu te poți înscrie la o activitate pe care o coordonezi.");
     }
     return changeApplication(shiftId, () => {

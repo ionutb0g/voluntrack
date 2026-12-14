@@ -23,3 +23,29 @@ export function acceptedCoordinators(orgId: string) {
         .filter((i) => i.accepted && i.organisation.id === orgId)
         .map(({ volunteer: { id, name } }) => ({ id, name, avatarUrl: null }));
 }
+
+export function forgetInvitation(orgId: string, id: string) {
+    localStorage.removeItem(prefix + orgId + ":" + id);
+}
+
+const removalKey = (orgId: string, id: string) => "voluntrack.mock.removed." + orgId + ":" + id;
+
+export function removed(orgId: string, id: string) {
+    return localStorage.getItem(removalKey(orgId, id)) !== null;
+}
+
+export function forgetMember(orgId: string, id: string, assignments: string[]) {
+    const key = removalKey(orgId, id);
+    const previous: string[] = JSON.parse(localStorage.getItem(key) ?? "[]");
+    localStorage.setItem(key, JSON.stringify([...new Set([...previous, ...assignments])]));
+    forgetInvitation(orgId, id);
+}
+
+export function assignedIds(activity: { orgId: string; id: string; coordinatorIds: string[] }) {
+    return activity.coordinatorIds.filter((id) => {
+        const excluded: string[] = JSON.parse(
+            localStorage.getItem(removalKey(activity.orgId, id)) ?? "[]",
+        );
+        return !excluded.includes(activity.id);
+    });
+}

@@ -1,5 +1,5 @@
 import { currentAccount, accountByEmail } from "./auth.ts";
-import { invitations, saveInvitation } from "./mock/invitations.ts";
+import { forgetInvitation, invitations, saveInvitation } from "./mock/invitations.ts";
 
 export class InvitationError extends Error {}
 
@@ -44,4 +44,16 @@ export async function acceptInvitation(orgId: string) {
     if (account?.accountType !== "volunteer" || !invite)
         throw new InvitationError("Invitația nu este disponibilă.");
     saveInvitation({ ...invite, accepted: true });
+}
+
+export async function revokeInvitation(id: string) {
+    const org = currentAccount();
+    if (
+        org?.accountType !== "organisation" ||
+        !invitations().some(
+            (i) => !i.accepted && i.organisation.id === org.organisationId && i.volunteer.id === id,
+        )
+    )
+        throw new InvitationError("Invitația nu mai este în așteptare.");
+    forgetInvitation(org.organisationId, id);
 }

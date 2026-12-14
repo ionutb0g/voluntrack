@@ -1,4 +1,4 @@
-import { invitations } from "./mock/invitations.ts";
+import { invitations, removed } from "./mock/invitations.ts";
 // Browser-only mock. Replace these operations with Django session requests.
 export type Account = {
     id: string;
@@ -77,7 +77,7 @@ export function accountByEmail(email: string): Account | null {
     return {
         ...account,
         coordinatorOrganizations: [
-            ...account.coordinatorOrganizations,
+            ...account.coordinatorOrganizations.filter((org) => !removed(org.id, account.id)),
             ...accepted.map((i) => i.organisation),
         ],
     };

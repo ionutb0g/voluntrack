@@ -322,6 +322,12 @@ test("coordinator invitation requires volunteer acceptance", async ({ page, cont
     await email.fill("ioana@example.test");
     await send.click();
     await expect(page.getByText("Acest voluntar este deja coordonator.")).toBeVisible();
+    await email.fill("alex@example.test");
+    await send.click();
+    await page.getByRole("button", { name: "Revocă", exact: true }).click();
+    await page.getByRole("button", { name: "Revocă invitația" }).click();
+    await expect(page.getByText("Invitații în așteptare")).toHaveCount(0);
+    await invite.click();
     await email.fill("Alex@example.test");
     await send.click();
     await expect(page.getByText("alex@example.test")).toBeVisible();
@@ -341,5 +347,13 @@ test("coordinator invitation requires volunteer acceptance", async ({ page, cont
     await expect(volunteer).toHaveURL("/coordinator/green-streets");
     await page.reload();
     await expect(page.getByText("Alex Popa")).toBeVisible();
+    await page.getByRole("button", { name: "Elimină Ioana Dumitru" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Elimină" }).click();
+    await expect(page.getByText(/ar rămâne fără coordonator/)).toBeVisible();
+    await page.getByRole("button", { name: "Elimină Alex Popa" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Elimină" }).click();
+    await expect(page.getByText("Alex Popa")).toHaveCount(0);
+    await volunteer.reload();
+    await expect(volunteer).toHaveURL("/profile");
     await expect(page.getByText("Invitații în așteptare")).toHaveCount(0);
 });

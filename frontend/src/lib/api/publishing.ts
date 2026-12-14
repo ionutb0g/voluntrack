@@ -1,4 +1,4 @@
-import { acceptedCoordinators } from "./mock/invitations.ts";
+import { acceptedCoordinators, assignedIds, removed, forgetMember } from "./mock/invitations.ts";
 import { currentAccount } from "./auth.ts";
 import { activities, shifts, people } from "./mock/db.ts";
 import { readDrafts, writeDraft, DraftConflict, loadPublications } from "./mock/publications.ts";
@@ -26,7 +26,9 @@ function organisationId() {
 const members: Record<string, string[]> = { "green-streets": ["ioana", "mihai"] };
 function roster(orgId: string) {
     return [
-        ...(members[orgId] ?? []).map((id) => ({ ...people[id] })),
+        ...(members[orgId] ?? [])
+            .filter((id) => !removed(orgId, id))
+            .map((id) => ({ ...people[id] })),
         ...acceptedCoordinators(orgId),
     ];
 }
@@ -117,7 +119,14 @@ export async function listActivities() {
 
 export async function getDraft(id: string) {
     const drafts = await readDrafts(organisationId());
-    return drafts.find((d) => d.id === id);
+    const draft = drafts.find((d) => d.id === id);
+    if (draft) {
+        const active = roster(draft.orgId);
+        draft.coordinatorIds = draft.coordinatorIds.filter((id) =>
+            active.some((person) => person.id === id),
+        );
+    }
+    return draft;
 }
 
 export async function createDraft(title: string) {
@@ -196,4 +205,28 @@ export async function deleteDraft(draft: Draft) {
     if (draft.orgId !== organisationId())
         throw new PublicationError("Nu ai acces la această activitate.");
     await writeDraft(draft, "delete");
+}
+
+export async function removeCoordinator(id: string) {
+    const orgId = organisationId();
+    await loadPublications();
+    if (!roster(orgId).some((person) => person.id === id))
+        throw new PublicationError("Coordonatorul nu mai face parte din organizație.");
+    const assignments = Object.values(activities).filter(
+        (a) => a.orgId === orgId && assignedIds(a).includes(id),
+    );
+    const uncovered = assignments.find(
+        (a) =>
+            assignedIds(a).length === 1 &&
+            shifts.some((s) => s.activityId === a.id && s.endsAt.getTime() > Date.now()),
+    );
+    if (uncovered)
+        throw new PublicationError(
+            `„${uncovered.title}” are ture viitoare sau active și ar rămâne fără coordonator.`,
+        );
+    forgetMember(
+        orgId,
+        id,
+        assignments.map((a) => a.id),
+    );
 }
