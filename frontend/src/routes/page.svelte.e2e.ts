@@ -83,6 +83,20 @@ test("coordinators only manage assigned activities and can still volunteer elsew
     await expect(page).toHaveURL("/coordinator/green-streets");
     await expect(page.getByRole("article")).toHaveCount(2);
     await expect(page.getByText("Plantăm copaci în Parcul Titan")).toBeVisible();
+    const nav = page.getByRole("navigation");
+    await expect(nav.getByRole("link", { name: "Activități" })).toHaveAttribute(
+        "aria-current",
+        "page",
+    );
+    await page.getByRole("article").first().getByRole("link").click();
+    await expect(nav.getByRole("link", { name: "Ture" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("main").getByRole("button").first().click();
+    await expect(page.getByRole("dialog")).toContainText("Voluntari confirmați");
+    await page.getByRole("button", { name: "Închide", exact: true }).click();
+    await page.getByRole("link", { name: "Toate turele" }).click();
+    await expect(page).toHaveURL("/coordinator/green-streets/shifts");
+    await expect(page.getByText("Plantăm copaci în Parcul Titan").first()).toBeVisible();
+    await nav.getByRole("link", { name: "Profil" }).click();
     await page.getByRole("link", { name: "Profil de voluntar" }).click();
     await expect(page).toHaveURL("/profile");
     await page.goto("/coordinator/speranta");

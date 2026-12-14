@@ -1,23 +1,15 @@
 <script lang="ts">
     import { page } from "$app/state";
-    import {
-        CalendarCheckIcon,
-        CompassIcon,
-        ShoppingBagIcon,
-        UserIcon,
-    } from "@lucide/svelte";
+    import { CalendarCheckIcon, CompassIcon, ShoppingBagIcon, UserIcon } from "@lucide/svelte";
 
-    const tabs = [
+    const volunteerTabs = [
         { href: "/", label: "Explorează", icon: CompassIcon },
         { href: "/shifts", label: "Ture", icon: CalendarCheckIcon },
         { href: "/rewards", label: "Recompense", icon: ShoppingBagIcon },
         { href: "/profile", label: "Profil", icon: UserIcon },
     ];
 
-    const isActive = (href: string) =>
-        href === "/"
-            ? page.url.pathname === "/"
-            : page.url.pathname.startsWith(href);
+    let { tabs = volunteerTabs }: { tabs?: typeof volunteerTabs } = $props();
 </script>
 
 <nav
@@ -25,9 +17,9 @@
     class="push-under fixed inset-x-0 bottom-0 z-30 h-(--tabbar-h) border-t bg-background pb-[env(safe-area-inset-bottom,0px)]"
     style:view-transition-name="tab-bar"
 >
-    <ul class="grid h-full grid-cols-4 pt-1">
+    <ul class="grid h-full grid-flow-col auto-cols-fr pt-1">
         {#each tabs as tab (tab.href)}
-            {@const active = isActive(tab.href)}
+            {@const active = page.url.pathname === tab.href}
             <li>
                 <a
                     href={tab.href}
@@ -43,10 +35,7 @@
                             active ? "scale-112 -translate-y-0.5" : "scale-100",
                         ]}
                     >
-                        <tab.icon
-                            class="size-6"
-                            strokeWidth={active ? 2.25 : 1.75}
-                        />
+                        <tab.icon class="size-6" strokeWidth={active ? 2.25 : 1.75} />
                         <span class={["text-xs", active && "font-semibold"]}>
                             {tab.label}
                         </span>

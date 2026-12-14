@@ -101,14 +101,24 @@ export async function getWorkspace(orgId: string) {
     )
         return null;
     const cards = await getActivities();
-    return {
-        name: organisations[orgId].name,
-        activities: cards.filter(
-            (card) =>
-                card.organisation.id === orgId &&
-                (owner || assignedIds(activities[card.id]).includes(account.id)),
-        ),
-    };
+    const assigned = cards.filter(
+        (card) =>
+            card.organisation.id === orgId &&
+            (owner || assignedIds(activities[card.id]).includes(account.id)),
+    );
+    const ids = new Set(assigned.map((card) => card.id));
+    const now = Date.now();
+    const schedule = shifts
+        .filter((row) => ids.has(row.activityId) && row.endsAt.getTime() > now)
+        .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+        .map((row) => ({
+            ...row,
+            startsAt: row.startsAt.toISOString(),
+            endsAt: row.endsAt.toISOString(),
+            title: activities[row.activityId].title,
+            locationName: activities[row.activityId].locationName,
+        }));
+    return { id: orgId, name: organisations[orgId].name, activities: assigned, schedule };
 }
 
 /** GET /api/activities/:id/ */
