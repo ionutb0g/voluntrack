@@ -3,7 +3,7 @@
     import * as Tabs from "#lib/components/ui/tabs/index.ts";
     import { goto } from "$app/navigation";
     import { CalendarDaysIcon, ChevronRightIcon, FilePenLineIcon, PlusIcon } from "@lucide/svelte";
-    import { createDraft, publicationMessage } from "#lib/api/publishing.ts";
+    import { createDraft, publicationMessage } from "#lib/api/client.ts";
     import { startLabel } from "#lib/format.ts";
     import OrgHeader from "#lib/components/org/OrgHeader.svelte";
     import EditorOverlay from "#lib/components/org/EditorOverlay.svelte";

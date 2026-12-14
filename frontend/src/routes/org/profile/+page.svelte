@@ -2,7 +2,7 @@
     import { refreshAll } from "$app/navigation";
     import { toast } from "svelte-sonner";
     import { CameraIcon } from "@lucide/svelte";
-    import { saveLogo } from "#lib/api/organisation.ts";
+    import { saveLogo } from "#lib/api/client.ts";
     import { initials } from "#lib/format.ts";
     import OrgHeader from "#lib/components/org/OrgHeader.svelte";
     import EditorOverlay from "#lib/components/org/EditorOverlay.svelte";

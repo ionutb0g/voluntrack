@@ -12,7 +12,7 @@
         deleteDraft,
         publicationMessage,
         type Draft,
-    } from "#lib/api/publishing.ts";
+    } from "#lib/api/client.ts";
     import { clock } from "#lib/clock.svelte.ts";
     import { startLabel } from "#lib/format.ts";
     import OrgHeader from "#lib/components/org/OrgHeader.svelte";

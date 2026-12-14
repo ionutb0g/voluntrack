@@ -1,4 +1,4 @@
-import { listActivities } from "#lib/api/publishing.ts";
+import { listActivities } from "#lib/api/client.ts";
 import type { PageLoad } from "./$types";
 export const load: PageLoad = async ({ parent }) => {
     await parent();
