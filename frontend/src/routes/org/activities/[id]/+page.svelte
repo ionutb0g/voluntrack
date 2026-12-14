@@ -3,11 +3,14 @@
     import { toast } from "svelte-sonner";
     import { ArrowLeftIcon, PencilIcon, PlusIcon, Trash2Icon, MapPinIcon } from "@lucide/svelte";
     import {
+        validateOpportunity,
+        PublicationError,
         updateDraft,
         publishDraft,
         publicationMessage,
         type Draft,
     } from "#lib/api/publishing.ts";
+    import { clock } from "#lib/clock.svelte.ts";
     import { startLabel } from "#lib/format.ts";
     import OrgHeader from "#lib/components/org/OrgHeader.svelte";
     import DraftSection, { type Section } from "#lib/components/org/DraftSection.svelte";
@@ -25,6 +28,20 @@
             ? data.people.filter((p) => draft?.coordinatorIds.includes(p.id))
             : (data.published?.coordinators ?? []),
     );
+    const publishHint = $derived.by(() => {
+        if (!draft) return "";
+        try {
+            validateOpportunity(
+                draft,
+                data.people.map((person) => person.id),
+                draft.shifts.length ? clock.now : undefined,
+            );
+            return "";
+        } catch (e) {
+            if (e instanceof PublicationError) return e.message;
+            throw e;
+        }
+    });
     let section = $state<Section>();
     let index = $state(-1);
     let error = $state("");
@@ -51,7 +68,7 @@
         }
     }
     async function publish() {
-        if (!draft || busy) return;
+        if (!draft || busy || publishHint) return;
         busy = true;
         try {
             await publishDraft(draft.id, draft.revision);
@@ -75,8 +92,14 @@
 {/snippet}
 {#if activity}
     <OrgHeader title="Activitate">
-        {#if draft}<Button class="h-10 text-sm" disabled={busy} onclick={publish}>Publică</Button
-            >{/if}
+        {#if draft}
+            <Button
+                class="h-10 text-sm"
+                disabled={busy || !!publishHint}
+                aria-describedby={publishHint ? "publish-hint" : undefined}
+                onclick={publish}>Publică</Button
+            >
+        {/if}
     </OrgHeader>
     <div class="mx-auto grid w-full max-w-4xl gap-5 p-4 md:p-8">
         <div class="flex items-center justify-between">
@@ -86,6 +109,11 @@
             <Badge variant={draft ? "secondary" : "default"}>{draft ? "Ciornă" : "Publicată"}</Badge
             >
         </div>
+        {#if publishHint}
+            <Field.Description id="publish-hint" aria-live="polite" class="text-sm"
+                >{publishHint}</Field.Description
+            >
+        {/if}
         {#if error}<Field.Error class="text-sm">{error}</Field.Error>{/if}
         <Card.Root class="bg-background">
             <Card.Header class="flex items-center justify-between">

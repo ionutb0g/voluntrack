@@ -138,12 +138,15 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
         await button("Salvează").click();
         await expect(page.getByRole("dialog")).toHaveCount(0);
     };
-    await button("Publică").click();
-    await expect(page.getByRole("alert")).toContainText("descrierea");
+    const publish = button("Publică");
+    await expect(publish).toBeDisabled();
+    await expect(publish).toHaveAccessibleDescription(/descrierea/);
     await button("Detalii").click();
     await page.getByLabel("Descriere").fill("Pregătim grădina pentru primăvară.");
     await page.getByLabel("Loc de întâlnire").fill("Intrarea dinspre lac");
     await save();
+    await expect(publish).toBeDisabled();
+    await expect(publish).toHaveAccessibleDescription(/coordonator/);
     await button("Adaugă fotografia").click();
     await expect(page.locator("#cover")).toHaveJSProperty("multiple", false);
     await page.locator("#cover").setInputFiles("static/favicon-96x96.png");
@@ -155,6 +158,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await button("Alege").click();
     await page.getByRole("checkbox", { name: "Ioana Dumitru" }).click();
     await save();
+    await expect(publish).toBeDisabled();
+    await expect(publish).toHaveAccessibleDescription(/tură/);
     await page.clock.setFixedTime(new Date("2090-05-10T12:00:00"));
     const day = (n: number) => page.locator(`[data-bits-day][data-value="2090-05-${n}"]`);
     await button("Adaugă o tură").click();
@@ -173,6 +178,7 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await page.getByLabel("Locuri disponibile").fill("7");
     await expect(page.getByRole("dialog").getByText(/diamant/i)).toHaveCount(0);
     await save();
+    await expect(publish).toBeEnabled();
     await button("Adaugă o tură").click();
     await button("Data de început").click();
     await day(14).click();
@@ -193,7 +199,8 @@ test("an organisation publishes two shifts to volunteer and coordinator tabs", a
     await expect(page.getByAltText("Copertă")).toBeVisible();
     await expect(volunteer.getByText(title)).toHaveCount(0);
     await expect(coordinator.getByText(title)).toHaveCount(0);
-    await button("Publică").click();
+    await expect(publish).toBeEnabled();
+    await publish.click();
     await expect(page).toHaveURL("/org");
     await expect(page.getByRole("article").filter({ hasText: title })).toContainText("2 ture");
     await expect(coordinator.getByText(title)).toBeVisible();
