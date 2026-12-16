@@ -73,6 +73,10 @@ class Command(BaseCommand):
         created = 0
         for number, (pk, email, name, portrait, entries) in enumerate(CATALOG):
             org = account(pk, email, name, organization=True)
+            # Upgrade only the original demo name, preserving profile edits.
+            if pk == "labute" and org.name == "Lăbuțe Acasă":
+                org.name = name
+                org.save(update_fields=["name"])
             if not org.logo:
                 org.logo = photo(org, portrait)
                 org.save(update_fields=["logo"])

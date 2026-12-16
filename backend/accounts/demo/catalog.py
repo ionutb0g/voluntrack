@@ -15,7 +15,7 @@ CATALOG = [
         ("1509228468518-180dd4864904", "Matematică prin joc", "Școala Gimnazială 79", "Organizăm jocuri de logică în grupe mici și explicăm soluțiile pas cu pas."),
         ("1513364776144-60967b0f800f", "Atelier de ilustrație", "Casa Artelor", "Pregătim culorile și îi ajutăm pe copii să ilustreze o poveste preferată."),
     ]),
-    ("labute", "labute", "Lăbuțe Acasă", "1583511655857-d19b40a7a54e", [
+    ("labute", "labute", "Prieteni cu Blană", "1583511655857-d19b40a7a54e", [
         ("1558788353-f76d92427f16", "Plimbări la adăpost", "Adăpostul Bragadiru", "Însoțim câinii pe traseul de plimbare după o scurtă instruire cu îngrijitorii."),
         ("1514888286974-6c03e2ca1dba", "O zi la pisicărie", "Centrul de adopții Titan", "Schimbăm păturile, curățăm bolurile și petrecem timp cu pisicile sociabile."),
         ("1548199973-03cce0bbc87b", "Târg de adopții", "Parcul Tineretului", "Montăm standurile și îndrumăm familiile către echipa de adopții."),
