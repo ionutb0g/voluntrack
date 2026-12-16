@@ -18,7 +18,9 @@ Open http://localhost:8080. Register a volunteer through the app. Provision a se
 docker compose exec backend python manage.py create_organization "Green Streets" office@example.org
 ```
 
-On an **empty development database only**, you can instead run `docker compose exec backend python manage.py seed_demo`. It creates alex@example.test, ioana@example.test, mihai@example.test and office@example.test with the password `voluntrack`. Use separate browser profiles for concurrent sessions. The command refuses to seed an existing installation. Never seed a public deployment.
+For a private demo, set `SEED_DEMO=1` in the root `.env` and run `docker compose up --build -d`. This adds 20 activities across four organisations with bundled [Unsplash](https://unsplash.com/license) photos. Source URLs use `https://images.unsplash.com/photo-<filename without .jpg>`.
+
+Sign in as alex@example.test for eight completed shifts and six upcoming applications. Coordinators use ioana@example.test and mihai@example.test. Organisations use office@example.test, carte@example.test, labute@example.test and masa@example.test. New demo accounts use `voluntrack`. Existing passwords and shifts are preserved. Dates are relative to first creation. Disable seeding after setup to prevent recreating deleted samples. Disabling it leaves the data and logins in PostgreSQL. Never expose a seeded database publicly.
 
 ## Development without Docker
 

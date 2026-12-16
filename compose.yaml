@@ -23,6 +23,7 @@ services:
     environment:
       <<: *postgres
       POSTGRES_HOST: db
+      SEED_DEMO: ${SEED_DEMO:-0}
       DJANGO_URL_PREFIX: api/
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in .env}
       DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1]}

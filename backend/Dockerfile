@@ -8,4 +8,4 @@ COPY --from=contract /openapi.yaml /app/frontend/docs/api/openapi.yaml
 COPY . .
 RUN mkdir -p staticfiles && chown 10001:10001 staticfiles
 USER 10001:10001
-CMD ["sh", "-ec", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && exec gunicorn --config gunicorn_conf.py config.wsgi:application"]
+CMD ["sh", "-ec", "python manage.py migrate --noinput && if [ \"$SEED_DEMO\" = 1 ]; then python manage.py seed_demo; fi && python manage.py collectstatic --noinput && exec gunicorn --config gunicorn_conf.py config.wsgi:application"]
