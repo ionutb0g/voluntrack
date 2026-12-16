@@ -86,6 +86,39 @@
 	--tabs-h: 2.75rem;
 }
 
+/* Keep iOS from scrolling the document behind the fixed tab screens. */
+@media (display-mode: standalone) {
+	html:has(.tab-shell > nav),
+	body:has(.tab-shell > nav) {
+		overflow: hidden;
+		overscroll-behavior: none;
+	}
+
+	body:has(.tab-shell > nav) {
+		position: fixed;
+		inset: 0;
+	}
+
+	.tab-shell:has(> nav) {
+		/* Header, tabs and shortcuts retain their fixed positioning. */
+		> main {
+			position: fixed;
+			inset: var(--header-h) 0 var(--tabbar-h);
+			overflow-y: auto;
+			overscroll-behavior-y: contain;
+			padding-block: 0;
+		}
+
+		> .shortcut-space {
+			display: none;
+		}
+
+		&:has(> .tab-shortcut) > main {
+			padding-bottom: 5rem;
+		}
+	}
+}
+
 /* Page parts that shift left while an activity layer slides over them (see
    +layout.svelte / ActivityLayer). Put it on each fixed bar and on <main>. */
 @layer components {
@@ -129,6 +162,11 @@ html[data-detail-transition] nav.push-under {
 	from { transform: translateX(100%); }
 }
 
+/* Keep the opaque header out of the blurred page snapshot. */
+html[data-tab-transition] .tab-shell > header {
+	view-transition-name: tab-header;
+}
+
 /* Blur between top-level tabs (onNavigate in +layout.svelte sets data-tab-transition).
    The tab bar and the clock-in button have their own view-transition-name, so they
    stay sharp while the page content blurs. */
@@ -143,10 +181,12 @@ html[data-detail-transition] nav.push-under {
 /* The tab bar and clock-in button: no cross-fade of old/new snapshots (it ghosts the
    previous active tab and countdown digit); show only the live element, so the tab's
    own scale transition plays normally. */
+::view-transition-old(tab-header),
 ::view-transition-old(tab-bar),
 ::view-transition-old(clock-in-fab) {
 	display: none;
 }
+::view-transition-new(tab-header),
 ::view-transition-new(tab-bar),
 ::view-transition-new(clock-in-fab) {
 	animation: none;

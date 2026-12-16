@@ -27,9 +27,9 @@
 {@render children()}
 {#if page.url.pathname === base || page.url.pathname === base + "/profile"}
     {#if current.length}
-        <div class="h-20"></div>
+        <div class="shortcut-space h-20" aria-hidden="true"></div>
         <div
-            class="pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar-h)+0.75rem)] z-30 flex justify-center"
+            class="tab-shortcut pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar-h)+0.75rem)] z-30 flex justify-center"
         >
             {#if current.length === 1}
                 <Button

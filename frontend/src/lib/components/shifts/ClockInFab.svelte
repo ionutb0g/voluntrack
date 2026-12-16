@@ -40,7 +40,7 @@
 {#if visible && phase}
     <!-- Outer box takes .push-under's transform; the button itself stays centered. -->
     <div
-        class="push-under pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar-h)+0.75rem)] z-30 flex justify-center"
+        class="push-under tab-shortcut pointer-events-none fixed inset-x-0 bottom-[calc(var(--tabbar-h)+0.75rem)] z-30 flex justify-center"
         style:view-transition-name="clock-in-fab"
     >
         <!-- h-14 pill: its rounded ends have a 28px radius. The 44px icon circle sits 6px

@@ -688,3 +688,55 @@ test.describe("mobile shift calendar", () => {
         expect((await next.boundingBox())!.y).toBeCloseTo(june.y, 0);
     });
 });
+
+test("installed app keeps the header and bottom tabs in place on short and long pages", async ({
+    page,
+}) => {
+    // Playwright opens a browser tab. Activate the installed-app media rule
+    // and simulate a notch and home indicator in the compiled stylesheet.
+    await page.route("**/*.css", async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text())
+            .replace(/\(display-mode:\s*standalone\)/g, "all")
+            .replace(/env\(safe-area-inset-top[^)]*\)/g, "47px")
+            .replace(/env\(safe-area-inset-bottom[^)]*\)/g, "34px");
+        await route.fulfill({ response, body });
+    });
+    await signIn(page, "alex@example.test");
+    const nav = page.getByRole("navigation", { name: "Navigare principală" });
+    const main = page.getByRole("main");
+    const header = page.getByRole("banner");
+    await expect(nav).toHaveCSS("padding-bottom", "34px");
+    await expect(header).toHaveCSS("padding-top", "47px");
+    async function checkBars() {
+        await expect(header).toHaveCSS("position", "fixed");
+        await expect(nav).toHaveCSS("position", "fixed");
+        await expect(page.locator("body")).toHaveCSS("overflow-y", "hidden");
+        await expect(page.locator("html")).toHaveCSS("overflow-y", "hidden");
+        await page.evaluate(() => window.scrollTo(0, 100));
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+        const content = (await main.boundingBox())!;
+        const top = (await header.boundingBox())!;
+        const bottom = (await nav.boundingBox())!;
+        expect(top.y).toBe(0);
+        expect(content.y).toBeCloseTo(top.height, 0);
+        expect(content.y + content.height).toBeCloseTo(bottom.y, 0);
+        expect(bottom.y + bottom.height).toBeCloseTo(page.viewportSize()!.height, 0);
+        await expect(main).toHaveCSS("overflow-y", "auto");
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(
+            page.viewportSize()!.height,
+        );
+    }
+    await checkBars();
+    await main.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+    });
+    expect(await main.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+    await checkBars();
+    await nav.getByRole("link", { name: "Recompense" }).click();
+    await expect(header).toHaveText("Recompense");
+    await expect(page.locator("html[data-tab-transition]")).toHaveCount(0);
+    await checkBars();
+    await page.setViewportSize({ width: 390, height: 900 });
+    await checkBars();
+});

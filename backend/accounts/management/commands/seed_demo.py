@@ -1,54 +1,97 @@
 from datetime import timedelta
+from pathlib import Path
 
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import transaction
-from django.utils.timezone import now
+from django.utils.timezone import localtime
 
+from accounts.demo.catalog import CATALOG
 from accounts.models import Person
-from activities.models import Activity
+from api.common import stamp
+from organizations.images import upload
+
+
+def account(pk, email, name, organization=False):
+    address = f"{email}@example.test"
+    existing = Person.objects.filter(pk=pk).first()
+    if existing:
+        if existing.user.email != address or existing.organization != organization:
+            raise CommandError(f"Demo identity conflict for {pk}")
+        return existing
+    if User.objects.filter(username__iexact=address).exists() or User.objects.filter(
+        email__iexact=address
+    ).exists():
+        raise CommandError(f"Demo email already in use: {address}")
+    return Person.objects.create(
+        pk=pk, name=name, organization=organization,
+        user=User.objects.create_user(address, address, "voluntrack"),
+    )
+
+
+def photo(owner, key):
+    path = Path(__file__).parents[2] / "demo" / f"{key}.jpg"
+    return upload(owner, SimpleUploadedFile(path.name, path.read_bytes()), limit_mb=2)
+
+
+def schedule(activity, volunteer, day, index):
+    def shift(start):
+        return activity.shifts.create(
+            start=start, end=start + timedelta(minutes=95 + 15 * (index % 4)),
+            capacity=6 + index % 8,
+        )
+
+    if index < 8:
+        past = shift(day - timedelta(days=2 * index + 1))
+        past.applications.create(
+            person=volunteer, status="confirmed",
+            attendance=dict(
+                requestedAt=stamp(past.start - timedelta(minutes=2)),
+                rejected=False, clockedInAt=stamp(past.start), clockedOutAt=stamp(past.end),
+            ),
+        )
+    upcoming = shift(day + timedelta(days=index + 1))
+    shift(day + timedelta(days=index + 22))
+    if index < 6:
+        upcoming.applications.create(
+            person=volunteer, status="confirmed" if index < 4 else "pending"
+        )
 
 
 class Command(BaseCommand):
-    help = "Populate a fresh development database with four example logins."
+    help = "Add the local demo catalog once, preserving existing accounts and shifts."
 
     @transaction.atomic
     def handle(self, *args, **options):
-        if User.objects.exists():
-            raise CommandError("Demo seeding requires an empty database.")
-
-        for pk, email, name in [
-            ("volunteer", "alex", "Alex Popa"),
-            ("ioana", "ioana", "Ioana Dumitru"),
-            ("mihai", "mihai", "Mihai Ionescu"),
-            ("green-streets", "office", "Green Streets"),
-        ]:
-            if not Person.objects.filter(pk=pk).exists():
-                addr = email + "@example.test"
-                Person.objects.create(
-                    pk=pk,
-                    user=User.objects.create_user(addr, addr, "voluntrack"),
-                    name=name,
-                    organization=email == "office",
+        alex = account("volunteer", "alex", "Alex Popa")
+        coordinators = [
+            account("ioana", "ioana", "Ioana Dumitru"),
+            account("mihai", "mihai", "Mihai Ionescu"),
+        ]
+        day = localtime().replace(hour=10, minute=0, second=0, microsecond=0)
+        created = 0
+        for number, (pk, email, name, portrait, entries) in enumerate(CATALOG):
+            org = account(pk, email, name, organization=True)
+            # Upgrade only the original demo name, preserving profile edits.
+            if pk == "labute" and org.name == "Lăbuțe Acasă":
+                org.name = name
+                org.save(update_fields=["name"])
+            if not org.logo:
+                org.logo = photo(org, portrait)
+                org.save(update_fields=["logo"])
+            for row, (key, title, location, description) in enumerate(entries):
+                activity_id = f"demo-{key}"
+                if org.activities.filter(pk=activity_id).exists():
+                    continue
+                coordinator = coordinators[number % 2]
+                org.members.add(coordinator)
+                activity = org.activities.create(
+                    pk=activity_id, title=title, description=description,
+                    location_name=location, cover=photo(org, key),
+                    published=True, challenge_budget=50,
                 )
-        o = Person.objects.get(pk="green-streets")
-        if not Activity.objects.filter(pk="garden").exists():
-            o.members.add(*Person.objects.filter(pk__in=["ioana", "mihai"]))
-            a = o.activity_set.create(
-                pk="garden",
-                title="Grădina comunitară",
-                description="Plantăm flori și îngrijim grădina comunitară.",
-                location_name="Parcul Central",
-                challenge_budget=100,
-                published=True,
-            )
-            a.coordinators.set(o.members.all())
-            for n in range(3):
-                start = now().replace(microsecond=0) + timedelta(days=n, minutes=-5)
-                s = a.shifts.create(
-                    start=start, end=start + timedelta(minutes=95), capacity=10
-                )
-                if not n:
-                    s.applications.create(
-                        person=Person.objects.get(pk="volunteer"), status="confirmed"
-                    )
+                activity.coordinators.add(coordinator)
+                schedule(activity, alex, day.replace(hour=9 + number * 2), row * len(CATALOG) + number)
+                created += 1
+        self.stdout.write(f"Added {created} demo activities.")
